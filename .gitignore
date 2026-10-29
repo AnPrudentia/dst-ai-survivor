@@ -1,0 +1,20 @@
+# Ambiente e dependencias
+bridge/.venv/
+bridge/jev/node_modules/
+__pycache__/
+*.pyc
+
+# Estado de execucao (gerado ao rodar; pessoal)
+bridge/diario.md
+bridge/memoria.json
+bridge/escola.json
+bridge/gasto_pago.json
+*.log
+
+# Caches extraidos do jogo (refeitos a partir do scripts.zip local)
+bridge/dados_jogo.json
+bridge/receitas.json
+
+# Segredos: nunca no repositorio
+*.env
+.env*

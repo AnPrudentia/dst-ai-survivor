@@ -1,0 +1,9 @@
+{
+  "name": "ai-survivor-jev",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ai": "7.0.105",
+    "@ai-sdk/provider-utils": "5.0.43"
+  }
+}

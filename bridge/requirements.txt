@@ -1,0 +1,8 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+
+# PROVIDER=anthropic (default)
+anthropic>=1.0
+
+# PROVIDER=openai -> OpenRouter ou Ollama local
+openai>=1.40
