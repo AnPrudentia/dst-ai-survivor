@@ -1,41 +1,38 @@
-# AI Survivor — companion de IA para Don't Starve Together
+# AI Survivor — AI companion for Don't Starve Together
 
-Um sobrevivente controlado por Claude que entra no servidor como player de verdade,
-joga ao seu lado e conversa pelo chat do jogo.
+[Original Portuguese README](README.pt-BR.md)
 
-## Arquitetura
+A Claude-controlled survivor that joins the server as a real player, plays alongside you, and talks through in-game chat.
+
+> English translation of the original project README. Commands, configuration keys, API routes, identifiers, and literal log messages retain their original spellings. Version-specific implementation claims, measurements, and prices are the original author's reports, not newly verified results.
+
+## Architecture
 
 ```
-  Seu PC                        Bot (PC com GPU)              Rede
+  Your PC                      Bot (PC with GPU)             Network
   ┌──────────────┐              ┌──────────────────┐
-  │ DST cliente  │              │ DST cliente      │
-  │ (voce joga)  │              │ + mod ai_survivor│
+  │ DST client   │              │ DST client       │
+  │ (you play)   │              │ + ai_survivor mod│
   └──────┬───────┘              └────┬────────┬────┘
          │                           │        │ HTTP /plan
          └───────────┬───────────────┘        ▼
                      ▼                  ┌───────────┐
           <IP-DO-SERVIDOR> (Cluster_1)    │  bridge   │──► Claude API
-          servidor dedicado, SEM mod    │  (Python) │
+          dedicated server, NO mod       │  (Python) │
                                         └───────────┘
 ```
 
-O servidor dedicado **não muda em nada**. O mod é client-side e roda somente no
-cliente do bot. O LLM é planejador: devolve um intent (`chop`, `follow`, `attack`...)
-e a behaviour tree em Lua executa pathing, mira e timing.
+The dedicated server **does not change at all**. The mod is client-side and runs only on the bot's client. The LLM is a planner: it returns an intent (`chop`, `follow`, `attack`...) and the Lua behavior tree handles pathfinding, aiming, and timing.
 
-## Pré-requisitos
+## Prerequisites
 
-1. **Segunda licença de DST / segunda conta Klei.** Duas sessões com a mesma conta
-   se expulsam. Não tem como contornar.
-2. **Uma máquina com GPU para o cliente do bot.** Pode ser o seu PC rodando duas
-   instâncias (DST é leve: 640x480, settings no mínimo), ou um segundo PC.
-   O servidor em `<IP-DO-SERVIDOR>` **não serve**: 4 cores, sem GPU, e já roda
-   outros serviços em produção.
-3. Chave da Claude API (`ANTHROPIC_API_KEY`) ou `ant auth login`.
+1. **A second DST license / second Klei account.** Two sessions using the same account disconnect each other. There is no workaround.
+2. **A machine with a GPU for the bot's client.** This can be your own PC running two instances (DST is lightweight at 640x480 with minimum settings), or a second PC. The original author's server at `<IP-DO-SERVIDOR>` is unsuitable: four cores, no GPU, and already running production services.
+3. A Claude API key (`ANTHROPIC_API_KEY`) or `ant auth login`.
 
-## Instalação
+## Installation
 
-### 1. Bridge (na sua máquina)
+### 1. Bridge (on your machine)
 
 ```bash
 cd bridge
@@ -45,52 +42,43 @@ export ANTHROPIC_API_KEY=sk-ant-...
 uvicorn server:app --host 0.0.0.0 --port 8777
 ```
 
-Para usar OpenRouter (inclusive modelos `:free`) ou Ollama local em vez da
-Claude API, veja **Provider e custo** abaixo.
+To use OpenRouter (including `:free` models) or local Ollama instead of the Claude API, see **Provider and cost** below.
 
-Teste: `curl localhost:8777/health`
+Test: `curl localhost:8777/health`
 
-### 2. Mod (no cliente do bot)
+### 2. Mod (on the bot's client)
 
-Copie `mod/ai_survivor/` para a pasta de mods do DST:
+Copy `mod/ai_survivor/` to DST's mods directory:
 
 - Linux: `~/.steam/steam/steamapps/common/Don't Starve Together/mods/ai_survivor/`
 - Windows: `C:\Program Files (x86)\Steam\steamapps\common\Don't Starve Together\mods\ai_survivor\`
 
-Edite `mod/ai_survivor/config.lua` e aponte `bridge_url` para o IP da máquina do bridge
-(ex.: `http://192.168.1.50:8777`). Coloque `leader_name` com o seu nick exato no jogo.
+Edit `mod/ai_survivor/config.lua` and point `bridge_url` to the IP address of the bridge machine (e.g. `http://192.168.1.50:8777`). Set `leader_name` to your exact in-game nickname.
 
-Habilite o mod no menu Mods do cliente do bot. **Não habilite no seu cliente.**
+Enable the mod in the bot client's Mods menu. **Do not enable it in your own client.**
 
-### 3. Entrar no jogo
+### 3. Join the game
 
-Conecte os dois clientes em `<IP-DO-SERVIDOR>` (Cluster_1). O bot fala
-"companion online" no chat quando o loop sobe.
+Connect both clients to `<IP-DO-SERVIDOR>` (Cluster_1). The bot says "companion online" in chat when its loop starts.
 
-## Rodar o cliente do bot sem janela (headless)
+## Running the bot client without a window (headless)
 
-Nao existe cliente headless oficial: a Klei so compila o `nullrenderer` para o
-**servidor**. Mas o cliente real roda dentro de um Xvfb com OpenGL por
-software, sem janela e sem GPU.
+There is no official headless client: Klei only compiles the `nullrenderer` for the **server**. The real client can, however, run inside Xvfb with software OpenGL, no window, and no GPU.
 
 ```bash
-./run_bot_headless.sh login      # UMA vez, com janela: login da conta do bot
-./run_bot_headless.sh            # 854x480, llvmpipe, audio dummy
-./run_bot_headless.sh ver        # espiar a tela do :99 por VNC
+./run_bot_headless.sh login      # ONCE, with a window: log into the bot account
+./run_bot_headless.sh            # 854x480, llvmpipe, dummy audio
+./run_bot_headless.sh ver        # view display :99 via VNC
 RES=1280x720x24 ./run_bot_headless.sh
 ```
 
-### O bot precisa de conta Steam propria
+### The bot needs its own Steam account
 
-Nao e escolha de design, sao tres limites somados: a Steam nao roda o mesmo
-jogo duas vezes na mesma conta, o servidor DST recusa dois jogadores com o
-mesmo KU id, e o binario instalado e `dontstarve_steam_x64` -- a build Steam,
-que inicializa o `steamclient` pra validar a licenca.
+This is not a design choice but the combination of three constraints: Steam won't run the same game twice on one account; the DST server rejects two players with the same KU ID; and the installed binary is `dontstarve_steam_x64`, the Steam build that initializes `steamclient` to validate the license.
 
-### Como a autenticacao funciona de verdade
+### How authentication actually works
 
-Sao duas identidades em cadeia, e vale saber qual e qual. Do log de uma
-conexao real:
+There are two linked identities. It is useful to know which is which. From the log of an actual connection:
 
 ```
 cliente:   SteamID: 7656119XXXXXXXXXX
@@ -103,247 +91,166 @@ servidor:  [ClientObject] Initialized (authenticated):
              userid=KU_XXXXXXXX netid=7656119XXXXXXXXXX admin=1
 ```
 
-A Steam emite um ticket de sessao assinado, a Klei troca esse ticket por um
-**KU id**, e o servidor valida as duas pontas -- registra `userid` (o KU) e
-`netid` (o SteamID) e confere o SteamID direto com a Steam.
+Steam issues a signed session ticket, Klei exchanges it for a **KU ID**, and the server validates both ends. It records `userid` (KU) and `netid` (SteamID), checking the SteamID directly with Steam.
 
-Disso saem tres consequencias praticas:
+Three practical consequences:
 
-- **O KU id e a identidade no jogo.** O save e indexado por ele
-  (`[Shard] Read save location file for (KU_XXXXXXXX)`), e o adminlist tambem.
-- **Conta Steam nova -> SteamID novo -> KU id novo.** E exatamente isso que faz
-  o bot ser outro jogador, com save e inventario proprios, podendo entrar ao
-  mesmo tempo que voce.
-- **Nao existe atalho pelo servidor.** Ele nunca recebe senha nem token
-  reutilizavel de jogador: o ticket e assinado pela Steam e expira. O que fica
-  no disco do servidor e o nick nos logs e o KU id -- identificador, nao
-  credencial. O `cluster_token.txt` que existe la e token do **servidor**,
-  emitido pra conta dona do cluster.
+- **The KU ID is the in-game identity.** Saves and the admin list use it as their index (`[Shard] Read save location file for (KU_XXXXXXXX)`).
+- **New Steam account -> new SteamID -> new KU ID.** This is what makes the bot a separate player with its own inventory and save, able to connect at the same time as you.
+- **There is no shortcut through the server.** It never receives a password or reusable player token. The ticket is signed by Steam and expires. The server disk retains the nickname in logs and KU ID, an identifier rather than a credential. Its `cluster_token.txt` is a **server** token issued to the cluster owner's account.
 
-Caminho recomendado: toda compra de DST na Steam vem com uma **segunda copia
-presenteavel** no inventario. Crie uma conta Steam nova, presenteie o jogo pra
-ela e faca `./run_bot_headless.sh login` com ela. O bot ganha identidade
-propria e passa a jogar ao mesmo tempo que voce.
+The author's recommended approach: DST purchases on Steam include a **second giftable copy** in the inventory. Create a new Steam account, gift it the game, and run `./run_bot_headless.sh login` with it. The bot gains its own identity and can play alongside you.
 
-### HOME isolado
+### Isolated HOME
 
-`BOT_HOME` (padrao `~/bot-home`) e o que permite a segunda conta Steam sem
-derrubar a sessao de quem esta jogando na maquina. Os 4,1 GB do jogo sao
-compartilhados por symlink, nao duplicados -- o diretorio do bot ocupa ~20 KB
-mais o runtime da Steam.
+`BOT_HOME` (default `~/bot-home`) allows the second Steam account to run without disconnecting the person playing on that machine. The game's 4.1 GB is shared via symbolic links rather than duplicated. The bot directory occupies about 20 KB plus the Steam runtime.
 
-Pra VALIDAR o headless sem ter a segunda conta ainda:
+To VALIDATE headless mode before obtaining the second account:
 
 ```bash
 BOT_HOME="$HOME" ./run_bot_headless.sh
 ```
 
-Reaproveita a credencial em cache da sua Steam, sem copiar nada. Exige fechar
-o DST aberto antes (o script checa e recusa). Prova que Xvfb, mod e
-auto-connect funcionam; nao serve pra testar `follow`, que precisa de dois
-jogadores no mundo.
+This reuses your cached Steam credential without copying anything. You must close your existing DST session first (the script checks and refuses otherwise). It establishes whether Xvfb, the mod and auto-connect work; it cannot test `follow`, which requires two players in the world.
 
 ### Auto-connect
 
-O DST **nao tem argumento de linha de comando pra conectar num IP**, e dentro
-do Xvfb nao ha ninguem pra clicar em "Jogar" -- sem auto-connect o headless
-sobe e para no menu. `scripts/ai/autoconnect.lua` resolve: no menu, pergunta
-ao bridge (`GET /connect`) pra onde ir e chama `c_connect`, que so funciona
-fora de partida (`consolecommands.lua:477` testa `InGamePlay`). No cliente de
-uma pessoa isso nunca dispara, porque ao chegar em jogo `InGamePlay()` ja e
-true.
+DST **has no command-line argument for connecting to an IP**, and nobody inside Xvfb can click Play. Without auto-connect the headless client starts and stops at the menu. `scripts/ai/autoconnect.lua` solves this: at the menu it asks the bridge (`GET /connect`) where to go and calls `c_connect`, which works only outside a match (`consolecommands.lua:477` checks `InGamePlay`). On a normal human-operated client this does not trigger when already in the game because `InGamePlay()` is already true.
 
-O endereco e a senha ficam em `~/.config/secrets/dst.env` (mode 600), nunca em
-arquivo de mod -- que e copiado pra pasta de mods, versionado e lido por
-qualquer coisa. E o bridge so responde com destino se foi iniciado assim:
+The address and password reside in `~/.config/secrets/dst.env` (mode 600), never in a mod file that gets copied, versioned and read by other code. The bridge only returns a destination when started like this:
 
 ```bash
 AI_SURVIVOR_AUTOCONNECT=1 ./bridge/run_openrouter.sh
 ```
 
-Sem esse interruptor, `GET /connect` devolve destino nulo. Um bridge comum
-nunca arrasta o cliente de alguem pra dentro de um servidor.
+Without that switch, `GET /connect` returns a null destination. An ordinary bridge will not pull somebody's client into a server.
 
-### Entrar sozinho, e voltar depois de morrer
+### Joining alone and returning after death
 
-Conectar nao basta: ao entrar, e TODA VEZ que o bot morre, o jogo volta pra
-tela de escolha de personagem. Dentro do Xvfb nao ha ninguem pra clicar, e sem
-tratar isso o bot morria uma vez e nunca mais voltava.
+Connecting is not enough: on joining, and EVERY TIME the bot dies, the game returns to character selection. Nobody can click inside Xvfb. Without handling this, the bot would die once and never return.
 
-Tres detalhes, cada um descoberto errando:
+Three details, each discovered through failed attempts:
 
-**`SendSpawnRequestToServer`, nao `SendLobbyCharacterRequestToServer`.** O
-segundo so vale nos modos que esperam todos os jogadores (Forge, Gorge) --
-`lobbyscreen.lua` o chama dentro de
-`if GetGameModeProperty("lobbywaitforallplayers")`. Em survival e endless o
-caminho e `StartGame` -> `OnUserPickedCharacter` ->
-`SendSpawnRequestToServer` (`mainfunctions.lua:2027`). Pedindo pelo outro, o
-servidor simplesmente ignora: 50 tentativas, nenhum efeito, nenhum erro.
+**Use `SendSpawnRequestToServer`, not `SendLobbyCharacterRequestToServer`.** The second only applies to modes that wait for all players (Forge, Gorge). `lobbyscreen.lua` calls it inside `if GetGameModeProperty("lobbywaitforallplayers")`. In Survival and Endless the route is `StartGame` -> `OnUserPickedCharacter` -> `SendSpawnRequestToServer` (`mainfunctions.lua:2027`). The server simply ignores the other request: 50 attempts, no effect, no error.
 
-**O teste de "ja estou jogando" e `ThePlayer ~= nil`, nao `InGamePlay()`.**
-`InGamePlay()` ja e true na tela de escolha de personagem -- ela faz parte da
-partida. Com o teste errado o codigo concluia "ja estou jogando" enquanto o
-servidor contava zero jogadores, e ficava de prontidao pra sempre.
+**The test for "I'm already playing" is `ThePlayer ~= nil`, not `InGamePlay()`.** `InGamePlay()` is already true on the character selection screen, which is part of the match. With the wrong check, the code concluded that it was playing while the server counted zero players, and remained idle indefinitely.
 
-**Dois ganchos de tela, nao um.** Ao carregar o mundo o jogo descarrega o Lua
-inteiro (`lua_close` / `ReleaseAll` no client_log), e a task do auto-connect
-morre com `TheGlobalInstance`. Depois da morte o jogo volta direto pro lobby,
-sem passar pelo menu. Por isso o mod se arma em
-`screens/redux/multiplayermainscreen` **e** em `screens/redux/lobbyscreen`.
+**Two screen hooks, not one.** When the world loads, the game unloads all Lua (`lua_close` / `ReleaseAll` in client_log), and the auto-connect task dies with `TheGlobalInstance`. After death it goes straight to the lobby, bypassing the menu. The mod therefore activates on both `screens/redux/multiplayermainscreen` **and** `screens/redux/lobbyscreen`.
 
-O personagem escolhido vem de `character` no `config.lua`.
+The chosen character comes from `character` in `config.lua`.
 
-### Mod habilitado sem menu
+### Enabling the mod without the menu
 
-Dentro do Xvfb nao da pra habilitar o mod em Mods. O script acrescenta
-`ForceEnableMod("ai_survivor")` ao `mods/modsettings.lua` -- que e exatamente
-o uso que o comentario da propria Klei naquele arquivo recomenda pra
-desenvolvimento.
+Inside Xvfb, no one can enable the mod in the Mods menu. The script adds `ForceEnableMod("ai_survivor")` to `mods/modsettings.lua`, exactly the development use recommended in Klei's own comment in that file.
 
-### Duas coisas que valem saber
+### Two useful things to know
 
-1. **Headless implica software rendering.** Xvfb nao tem backend DRM, entao
-   dentro dele a GL e sempre llvmpipe, mesmo com GPU na maquina. Medido neste
-   notebook: llvmpipe com OpenGL 4.6, muito acima do ~2.1 que o DST pede.
-2. **Da pra rodar no VPS, mas nao faca.** Sem GPU necessaria, o cliente
-   caberia em `<IP-DO-SERVIDOR>` -- que tem 4 cores e ja roda outros servicos
-   e o proprio servidor do DST. Rasterizacao por software disputaria
-   CPU com producao.
+1. **Headless means software rendering.** Xvfb has no DRM backend, so GL inside it is always llvmpipe, even on a machine with a GPU. The author's laptop reported llvmpipe with OpenGL 4.6, well above the approximately 2.1 DST requires.
+2. **It can run on the VPS, but do not do it on the author's production host.** With no GPU needed, the client could fit on `<IP-DO-SERVIDOR>`, which has four cores and already runs other services and the DST server itself. Software rendering would compete with production for CPU.
 
-## Validação obrigatória antes de contar com isso
+## Required validation before relying on this
 
-Duas coisas no código ainda não foram testadas contra o jogo rodando:
+Two things in the code had not yet been tested against a running game when this section was written:
 
-**a) `TheSim:QueryServer` existe e faz POST.** É a única saída de rede do sandbox
-Lua do DST. No console do jogo (`ctrl+F1`):
+**a) `TheSim:QueryServer` exists and performs POST.** It is the only network exit from DST's Lua sandbox. In the game console (`ctrl+F1`):
 
 ```lua
 TheSim:QueryServer("http://SEU_IP:8777/health", function(r,ok,code) print(ok, code, r) end, "GET")
 ```
 
-Se não funcionar, o plano B é `TheSim:SetPersistentString` escrevendo em
-`~/.klei/DoNotStarveTogether/client_save/` e o bridge observando o arquivo
-com inotify. Funciona, adiciona ~1s de latência.
+If it does not work, plan B is `TheSim:SetPersistentString` writing to `~/.klei/DoNotStarveTogether/client_save/` and the bridge monitoring the file with inotify. The alternative adds about one second of latency.
 
-**b) Os nomes de RPC.** No console:
+**b) RPC names.** In the console:
 
 ```lua
 for k,v in pairs(RPC) do print(k) end
 ```
 
-Confirme `LeftClick` e `UseItemFromInvTile`. Se divergirem, só
-`scripts/ai/executor.lua` muda.
+Confirm `LeftClick` and `UseItemFromInvTile`. If they differ, only `scripts/ai/executor.lua` changes.
 
-### Teste solo com a sua propria conta
+### Solo test with your own account
 
-Nao precisa da segunda conta pra validar o pipeline. Logue com a sua, habilite
-o mod e deixe ele pilotar o seu personagem enquanto voce assiste:
+You do not need the second account to validate the pipeline. Log in with yours, enable the mod and let it pilot your character while you watch:
 
 ```bash
-./run_bot_headless.sh                 # ou abra normal, pela Steam
-x11vnc -display :99 -localhost -nopw  # pra ver a tela
+./run_bot_headless.sh                 # or launch normally through Steam
+x11vnc -display :99 -localhost -nopw  # to view the screen
 ```
 
-Em `config.lua`, ponha `leader_name = nil` durante o teste solo: com voce
-sendo o proprio bot, nao existe lider pra seguir e toda acao `follow` viraria
-no-op silencioso.
+In `config.lua`, set `leader_name = nil` during the solo test. With you as the bot, there is no leader to follow and every `follow` action would become a silent no-op.
 
-O que o teste solo cobre: percepcao, HTTP pro bridge, intent, execucao de
-acao, fala no chat, reflexos e a guarda de cota. O que ele nao cobre: dois
-clientes ao mesmo tempo.
+The solo test covers perception, HTTP communication with the bridge, intent, action execution, chat, reflexes and quota protection. It does not cover two simultaneous clients.
 
-**Nao fique logado no DST com a mesma conta em duas maquinas.** A Steam
-permite varios logins, mas so uma sessao de jogo por conta: o segundo login
-derruba o primeiro.
+**Do not log into DST using the same account on two machines.** Steam permits multiple logins, but only one game session per account: the second login disconnects the first.
 
-## Provider e custo
+## Provider and cost
 
-O bridge fala com tres tipos de backend. Escolha por variavel de ambiente.
+The bridge supports three backend types. Choose through environment variables. The following prices, catalog names and limits are preserved from the original author's documentation; check your provider's current information before relying on them.
 
 ### Claude API (default)
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
-export AI_SURVIVOR_MODEL=claude-opus-5-5   # ou claude-sonnet-5-5 / claude-haiku-5-5
+export AI_SURVIVOR_MODEL=claude-opus-5-5   # or claude-sonnet-5-5 / claude-haiku-5-5
 ```
 
-| Modelo | Custo estimado |
+| Model | Estimated cost |
 |---|---|
-| Opus 5.5 (default) | ~US$ 3 a 5 / hora |
-| Sonnet 5.5 | ~US$ 1,50 a 2,70 / hora |
-| Haiku 5.5 | ~US$ 0,15 / hora |
+| Opus 5.5 (default) | ~US$3–5/hour |
+| Sonnet 5.5 | ~US$1.50–2.70/hour |
+| Haiku 5.5 | ~US$0.15/hour |
 
-Structured outputs nativos, prompt caching (90% mais barato na releitura do
-prompt estavel) e fallback server-side de refusal.
+Native structured outputs, prompt caching (90% cheaper when rereading a stable prompt), and server-side refusal fallback.
 
-### OpenRouter, inclusive modelos gratuitos
+### OpenRouter, including free models
 
 ```bash
 ./bridge/run_openrouter.sh
 ```
 
-A chave sai de `~/.config/secrets/openrouter.env` automaticamente (convencao
-de segredos da maquina, mode 600). `OPENROUTER_API_KEY` no ambiente tambem
-funciona e tem prioridade.
+The key loads automatically from `~/.config/secrets/openrouter.env` (the machine's secrets convention, mode 600). `OPENROUTER_API_KEY` in the environment also works and takes precedence.
 
-O script ja seta `AI_SURVIVOR_PROVIDER=openai`, o modelo e a cota.
+The script sets `AI_SURVIVOR_PROVIDER=openai`, the model, and the quota.
 
-**Rotacao automatica de modelos.** Modelo `:free` do OpenRouter cai por dois
-motivos que nao sao culpa sua: o pool compartilhado do provider satura (429
-`upstream_provider_shared_pool`) e, com alguma frequencia, a resposta chega
-vazia. O bridge trata os dois casos trocando de modelo:
+**Automatic model rotation.** An OpenRouter `:free` model can fail for two reasons outside your control: the provider's shared pool saturates (429 `upstream_provider_shared_pool`), or a response frequently comes back empty. The bridge handles both by switching models:
 
-- 5 modelos free com structured outputs na lista de fallback
-- o ultimo que funcionou vira o preferido (`_preferred`) e e tentado primeiro
-- `max_retries=1` no SDK: insistir num modelo saturado custa 3 requisicoes
-- resposta vazia tambem conta como modelo ruim, com orcamento de 2 tentativas
-- `GET /health` mostra `model_ativo` e a lista de `fallbacks`
+- Five free models with structured outputs in the fallback list.
+- The last successful model becomes the preferred one (`_preferred`) and is tried first.
+- `max_retries=1` in the SDK: persisting with a saturated model costs three requests.
+- Empty responses also count as a bad model, with a two-attempt budget.
+- `GET /health` reports `model_ativo` and the `fallbacks` list.
 
-Limites free: 20 req/min, 50/dia sem credito, **1000/dia** para quem ja comprou
-US$ 10 em creditos alguma vez. Com `plan_interval = 15` sao ~240 chamadas/hora,
-ou ~4 horas de jogo por dia. Para trocar
-de modelo: `AI_SURVIVOR_MODEL=minimax/minimax-m3.1-flash:free ./bridge/run_openrouter.sh`
+Free limits reported by the author: 20 requests/minute, 50/day without credit, **1,000/day** for anyone who has purchased US$10 in credits. With `plan_interval = 15`, that is about 240 calls/hour or four hours of play per day. To switch models: `AI_SURVIVOR_MODEL=minimax/minimax-m3.1-flash:free ./bridge/run_openrouter.sh`.
 
-Veja quais modelos estao gratuitos **agora** (eles rotacionam sem aviso):
+See which models are free **now** (they rotate without notice):
 
 ```bash
 python3 bridge/list_free_models.py
 ```
 
-Prefira um com `structured=sim`. Sem isso o bridge pede JSON por prompt e
-depende do parser tolerante, que funciona mas erra mais.
+Prefer one with `structured=sim`. Otherwise the bridge asks for JSON in the prompt and relies on the tolerant parser, which works but is more error-prone.
 
-**O limite de requisicoes e o problema, nao o modelo.** Modelos `:free`:
+**The request limit is the problem, not the model.** For `:free` models:
 
-| Limite | Significa |
+| Limit | Meaning |
 |---|---|
-| 20 req/min | Ok: o loop faz ~4 |
-| 50 req/dia (nunca comprou credito) | ~5 minutos de jogo. Inviavel |
-| **1000 req/dia** (comprou US$ 10 alguma vez, permanente) | o caso aqui |
+| 20 req/min | OK: the loop makes about four |
+| 50 req/day (never purchased credit) | About five minutes of play; impractical |
+| **1,000 req/day** (purchased US$10 at some point, permanent) | The author's case |
 
-`config.lua` ja esta ajustado pra essa cota: `plan_interval = 15` da ~4
-chamadas/min, ~240/hora, ou **~4 horas de jogo por dia**. Para render mais,
-suba `plan_interval` e deixe os reflexos em `scripts/ai/reflex.lua` carregarem
-a sobrevivencia.
+`config.lua` already targets this quota: `plan_interval = 15` gives about four calls/minute, 240/hour, or **four hours of play per day**. To extend play time, raise `plan_interval` and let the reflexes in `scripts/ai/reflex.lua` handle survival.
 
-Tres coisas protegem a cota:
+Three things protect the quota:
 
-1. `plan_interval = 15` em `config.lua` - ritmo base.
-2. `min_plan_gap = 5` - piso rigido: nada chama o planner antes disso, nem
-   pedido no chat.
-3. `AI_SURVIVOR_DAILY_LIMIT=950` no bridge - janela de 24h corridas. Ao
-   estourar, `/plan` devolve `follow` sem tocar na rede, e o bot segue vivo
-   somente com os reflexos. Veja o saldo em `curl localhost:8777/health`
-   (`quota_left`).
+1. `plan_interval = 15` in `config.lua`: base rate.
+2. `min_plan_gap = 5`: hard minimum; nothing calls the planner sooner, not even chat requests.
+3. `AI_SURVIVOR_DAILY_LIMIT=950` in the bridge: rolling 24-hour window. Once exceeded, `/plan` returns `follow` without accessing the network; the bot survives using reflexes alone. Check balance with `curl localhost:8777/health` (`quota_left`).
 
-Conversa de outros players no servidor nao gasta cota: so mensagem do
-`leader_name` ou que contenha o `chat_trigger` (default `ada`) dispara
-replanejamento imediato.
+Other players' chat does not consume quota: only a message from `leader_name` or containing `chat_trigger` (default `ada`) triggers immediate replanning.
 
-Modelos pagos do OpenRouter nao tem cap publicado, e os baratos saem por
-centavos de dolar por hora.
+Paid OpenRouter models have no published cap in the original author's account, and inexpensive ones cost cents per hour.
 
-### Ollama local: gratis de verdade, sem limite
+### Local Ollama: genuinely free, without a request limit
 
 ```bash
 export AI_SURVIVOR_PROVIDER=openai
@@ -351,350 +258,228 @@ export AI_SURVIVOR_BASE_URL=http://localhost:11434/v1
 export AI_SURVIVOR_MODEL=qwen3:8b
 ```
 
-Sem chave, sem cap, sem rede. O custo e VRAM: um modelo 8B quantizado ocupa
-~5 a 6 GB, e o cliente do DST do bot ja esta usando a mesma GPU. Com 12 GB ou
-mais cabe junto; abaixo disso, rode o Ollama em outra maquina da rede.
+No key, no cap, no external network. The cost is VRAM: a quantized 8B model takes roughly 5–6 GB, and the bot's DST client uses the same GPU. With 12 GB or more they can coexist; below that, run Ollama on another machine on the network.
 
-Escolher entre 10 acoes a cada 25 segundos e uma tarefa facil: um 8B da conta.
+Choosing among ten actions every 25 seconds is an easy task for an 8B model according to the author.
 
-## Mundo de laboratorio
+## Laboratory world
 
-Testar logica de sobrevivencia no mundo de verdade e caro: morrer custa
-inventario, o inverno chega, e cada erro do bot vira um problema real para quem
-joga ali. O `test_server.sh` sobe um mundo de laboratorio no lugar do
-Cluster_1.
+Testing survival logic in the real world is expensive: death costs inventory, winter arrives, and every bot mistake becomes a real problem for the people playing there. `test_server.sh` starts a laboratory world in place of Cluster_1.
 
-**Os dois nao rodam juntos.** O firewall da rede libera so as portas do
-Cluster_1, entao o laboratorio usa exatamente as mesmas (10999 / 27018 / 8768
-/ 10995) e o mesmo `cluster_token.txt`. Por isso a troca e orquestrada:
+**The two do not run together.** The author's network firewall only allows Cluster_1's ports, so the laboratory uses exactly the same ones (10999 / 27018 / 8768 / 10995) and the same `cluster_token.txt`. The switch is orchestrated:
 
 ```bash
-./test_server.sh start    # salva e para o Cluster_1, sobe o laboratorio (~35 s)
-./test_server.sh status   # diz qual dos dois esta no ar
-./test_server.sh stop     # para o laboratorio, religa o Cluster_1
+./test_server.sh start    # save and stop Cluster_1, start the laboratory (~35 s)
+./test_server.sh status   # show which server is running
+./test_server.sh stop     # stop the laboratory, restart Cluster_1
 ```
 
-O `start` manda `c_save()` e depois `c_shutdown()` nos dois shards do
-Cluster_1 antes de encerrar. `c_shutdown()` sem argumento salva por conta
-propria -- ele cai em `ShardGameIndex:SaveCurrent(Shutdown, true)`, lido de
-`scripts/consolecommands.lua` -- e o `c_save()` antes e redundancia de
-proposito, porque o mundo do outro lado tem mais de mil dias.
+`start` sends `c_save()` and then `c_shutdown()` to both Cluster_1 shards before stopping them. `c_shutdown()` without arguments saves on its own, falling through to `ShardGameIndex:SaveCurrent(Shutdown, true)`, as read in `scripts/consolecommands.lua`. The earlier `c_save()` is intentionally redundant because the author's other world is more than a thousand days old.
 
-Confira `./test_server.sh status` antes de jogar no mundo de verdade: se o
-laboratorio estiver no ar, o Cluster_1 esta parado.
+Check `./test_server.sh status` before playing in the real world. If the laboratory is running, Cluster_1 is stopped.
 
-O cliente conecta no endereco de sempre (`<IP-DO-SERVIDOR>:10999`), com a mesma
-senha do Cluster_1. Na lista de servidores o nome e **AI Survivor Lab** -- e
-como ele se registra online de verdade (`Server registered via geo DNS`), da
-pra entrar pela lista, sem `c_connect`.
+The client connects to the usual address (`<IP-DO-SERVIDOR>:10999`) with the same Cluster_1 password. In the server list its name is **AI Survivor Lab**. Since it actually registers online (`Server registered via geo DNS`), you can join through the list without `c_connect`.
 
-### O que o mundo tem e nao tem
+### What the world includes and excludes
 
-Sem noite (`day = "onlyday"`), sem inimigo nenhum, sem boss, sem evento
-climatico, sem caca. Com coelhos, toupeiras, borboletas e passaros, que nao
-revidam. Recursos em `often` e regrowth `always`.
+No night (`day = "onlyday"`), enemies, bosses, weather events, or hunting events. Rabbits, moleworms, butterflies and birds are present and do not fight back. Resources are set to `often` and regrowth to `always`.
 
-**Dano de frio e calor ficam ligados de proposito**, porque "se aquecer" e "se
-resfriar" sao justamente comportamentos que o bot precisa aprender. O controle
-vem por comando, nao por desligar o sistema.
+**Cold and heat damage remain enabled on purpose**, because warming up and cooling down are exactly what the bot needs to learn. Control comes from commands, not from disabling the system.
 
-Morrer nao atrapalha o teste: `ghostenabled = none` (respawn direto) e
-`healthpenalty = none`.
+Death does not disrupt tests: `ghostenabled = none` (direct respawn) and `healthpenalty = none`.
 
-As ~110 chaves de `worldgenoverride.lua` foram lidas de
-`scripts/map/customize.lua` do servidor instalado. Isso importa: chave errada
-e **ignorada em silencio**. O proprio jogo faz um sanity-check no boot e
-reclama no log (`WARNING! Found override 'x', but this doesn't match any known
-option`) -- vale conferir depois de editar.
+Approximately 110 keys in `worldgenoverride.lua` were read from the installed server's `scripts/map/customize.lua`. This matters because incorrect keys are **silently ignored**. The game itself performs a sanity check at boot and complains in its log (`WARNING! Found override 'x', but this doesn't match any known option`). Check it after editing.
 
-### Controlar o cenario
+### Controlling the scenario
 
 ```bash
-./test_server.sh fome 20          # dispara o eat
-./test_server.sh vida 30          # dispara o reflexo de fuga
-./test_server.sh temp -5          # congelando: testa "se aquecer"
-./test_server.sh temp 75          # superaquecendo: testa "se resfriar"
-./test_server.sh estacao winter   # frio de verdade, pela estacao
-./test_server.sh spawn rabbit 3   # caca sem risco
-./test_server.sh spawn spider 2   # perigo, quando for de proposito
+./test_server.sh fome 20          # trigger eat
+./test_server.sh vida 30          # trigger the escape reflex
+./test_server.sh temp -5          # freezing: test warming up
+./test_server.sh temp 75          # overheating: test cooling down
+./test_server.sh estacao winter   # actual cold from the season
+./test_server.sh spawn rabbit 3   # risk-free hunting
+./test_server.sh spawn spider 2   # danger, when deliberately testing it
 ./test_server.sh give axe
-./test_server.sh onde             # posicao e status do bot
+./test_server.sh onde             # bot position and status
 ./test_server.sh curar
-./test_server.sh fogueira 8       # fogueira ACESA a 8 unidades
-./test_server.sh guardiao on      # nao deixa morrer durante o teste
-./test_server.sh cmd '<lua>'      # qualquer coisa no console do servidor
+./test_server.sh fogueira 8       # LIT campfire eight units away
+./test_server.sh guardiao on      # prevent death during the test
+./test_server.sh cmd '<lua>'      # any command in the server console
 ```
 
-Os comandos chegam no console do servidor por `screen -X readreg` + `paste`,
-nao por `screen -X stuff`: o texto atravessa ssh, sudo e screen, e cada camada
-reinterpreta quote, parentese e acento. Lendo de arquivo, o Lua chega intacto.
-Pelo mesmo motivo os comandos remotos vao pelo **stdin** de um bash -- o shell
-do usuario e fish, e o caminho do servidor tem um apostrofo
-(`Don't Starve Together Dedicated Server`) que quebra qualquer aninhamento.
+Commands reach the server console through `screen -X readreg` + `paste`, not `screen -X stuff`: the text passes through SSH, sudo and screen, each of which reinterprets quotes, parentheses and accents. Reading from a file keeps the Lua intact. For the same reason remote commands go through a Bash **stdin**; the user's shell is fish, and the server path includes an apostrophe (`Don't Starve Together Dedicated Server`) that breaks nesting.
 
-> O `dont_starve_server_start.sh` que ja existe no host (em `/home/steam`) faz
-> o mesmo start, mas e interativo (menu com `read`), por isso nao serve pra
-> automatizar. Cuidado com a opcao 6: `killall screen` mata todos os screens do
-> usuario steam de uma vez, sem salvar. Aqui cada parada passa por
-> `c_shutdown()` e mira um screen pelo nome.
+> The existing `dont_starve_server_start.sh` on the author's host (in `/home/steam`) does the same startup, but is interactive (a menu using `read`), so it is unsuitable for automation. Beware option 6: `killall screen` kills all the steam user's screens at once without saving. Here each stop goes through `c_shutdown()` and targets a screen by name.
 
-## Hot-reload: trocar codigo sem fechar o jogo
+## Hot reload: changing code without closing the game
 
-O ciclo de teste era editar, instalar, fechar o DST, abrir, logar, conectar,
-sair do ESC: ~3 minutos por tentativa. Agora:
+The test cycle used to be edit, install, close DST, open it, log in, connect, leave the ESC menu: about three minutes per attempt. Now:
 
 ```bash
 vim mod/ai_survivor/scripts/ai/executor.lua
-./install_mod.sh        # o jogo recarrega em ate 3 s
+./install_mod.sh        # the game reloads within three seconds
 ```
 
-Como funciona: o bridge expoe `GET /dev` com o mtime mais recente dos `.lua`
-**instalados**, e o mod consulta a cada 3 s. Quando o numero muda, ele
-recarrega os modulos do disco com `kleiloadlua` + `setfenv`, que e exatamente
-o que o `modimport` do jogo faz (`scripts/mods.lua:345`). O codigo nao viaja
-por HTTP: o bridge so avisa que mudou.
+How it works: the bridge exposes `GET /dev` with the latest mtime of the **installed** Lua files, and the mod checks every three seconds. When it changes, the mod reloads modules from disk using `kleiloadlua` + `setfenv`, exactly as the game's `modimport` does (`scripts/mods.lua:345`). Code does not travel over HTTP; the bridge only indicates a change.
 
-A rede de seguranca esta no proprio `kleiloadlua`: ele devolve uma **string**
-quando o arquivo tem erro de sintaxe e uma function quando compila. Arquivo
-quebrado nunca roda, o modulo anterior continua no ar e o log diz onde esta o
-erro. Recarregar zera o estado dos modulos (intent em andamento, alvo travado),
-o que e desejado: o proximo tick planeja do zero.
+The safety net is in `kleiloadlua` itself: it returns a **string** for a syntax error and a function when it compiles successfully. Broken files never run, the previous module stays active, and the log shows where the error is. Reloading clears module state (current intent, locked target), which is desirable: the next tick plans again from scratch.
 
-`modmain.lua` e `devreload.lua` ficam fora da lista -- mexer neles ainda exige
-reiniciar o jogo. `config.lua` entra, entao `plan_interval` e `leader_name`
-mudam em quente.
+`modmain.lua` and `devreload.lua` are not on the list; modifying them still requires restarting the game. `config.lua` is included, so `plan_interval` and `leader_name` change live.
 
-Desligue com `dev_reload = false` em `config.lua` num bot em uso de verdade:
-o risco nao e o custo das consultas, e uma edicao a meio caminho entrar no ar.
+Disable this with `dev_reload = false` in `config.lua` for a bot in actual use. The risk is not the query cost but an unfinished edit going live.
 
-## Acompanhar o bot em tempo real
+## Monitoring the bot in real time
 
 ```bash
-./watch.py                 # painel: estado + ultimos eventos, atualizando
-./watch.py --eventos       # log corrido, so as linhas novas
-./watch.py --tag exec      # so um modulo: exec, bridge, reflex, dev
-./watch.py --grep fome     # so os eventos cujo texto casa
-./watch.py --uma-vez       # imprime uma vez e sai (bom pra script)
+./watch.py                 # dashboard: live state and latest events
+./watch.py --eventos       # streaming log, new lines only
+./watch.py --tag exec      # one module only: exec, bridge, reflex, dev
+./watch.py --grep fome     # only events with matching text
+./watch.py --uma-vez       # print once and exit (good for scripts)
 ```
 
-Por que isto existe em vez de `tail -f client_log.txt | grep`: a escrita do log
-do DST e bufferizada, entao o que se le ali esta sempre atrasado -- durante o
-desenvolvimento isso faz um bug parecer corrigido (ou nao corrigido) por vários
-segundos. E texto solto obriga a inventar um regex novo pra cada pergunta.
+Why this exists instead of `tail -f client_log.txt | grep`: DST log writes are buffered, so what you read is always delayed. During development this can make a bug appear fixed (or unfixed) for several seconds. Unstructured text also requires inventing a new regex for every question.
 
-O mod empurra `POST /telemetry` uma vez por segundo com um retrato do estado
-mais a fila de eventos desde o ultimo envio. O bridge serve em:
+The mod pushes `POST /telemetry` once a second with a snapshot and the events accumulated since the last send. The bridge serves:
 
-| rota | o que devolve |
+| Route | Returns |
 |---|---|
-| `GET /state` | estado agora, com `idade` em segundos pra denunciar telemetria velha |
-| `GET /events?n=30&tag=exec&grep=fome` | eventos recentes, filtraveis |
-| `GET /last` | o snapshot cru que o planner recebeu |
+| `GET /state` | Current state, with `idade` in seconds to expose stale telemetry |
+| `GET /events?n=30&tag=exec&grep=fome` | Recent, filterable events |
+| `GET /last` | The raw snapshot the planner received |
 
-`AISURVIVOR.log` e o ponto unico: tudo que vai pro client_log alimenta a
-telemetria com o mesmo texto, entao os dois nunca divergem. A fila tem limite
-de 60 eventos entre envios e o buffer do bridge guarda 400 -- quando algo e
-descartado, `eventos_perdidos` aparece no estado, porque perder evento calado
-seria pior que perder evento.
+`AISURVIVOR.log` is the single source: everything sent to client_log also feeds telemetry with the same text, so the two never diverge. The queue is limited to 60 events between sends, and the bridge buffer holds 400. When anything is discarded, `eventos_perdidos` appears in state, because silently losing events would be worse than losing events.
 
-Canal proprio, separado do planner: telemetria nunca ocupa a vaga de uma
-requisicao de plano nem mexe nos contadores dela.
+Telemetry uses its own channel, separate from the planner. It never takes a plan request's slot or changes its counters.
 
-## Vida propria: memoria, proposito e aprendizado
+## A life of its own: memory, purpose and learning
 
-O desenho original era deliberadamente burro: um intent de cada vez, horizonte
-de 30 segundos, nenhum passado. Isso basta pra sobreviver e nao basta pra nada
-alem disso -- sem memoria nao existe projeto, e sem projeto o bot so reage ao
-mato que esta na frente dele.
+The original design was deliberately simple: one intent at a time, a 30-second horizon, and no past. That is enough for survival but nothing beyond it. Without memory there is no project, and without a project the bot only reacts to the vegetation immediately in front of it.
 
-A camada cognitiva mora no **bridge**, nao no mod. Nao e detalhe de
-implementacao: ali o estado sobrevive a hot-reload, a morte do personagem e a
-reconexao, que e exatamente o que apaga tudo no lado Lua.
+The cognitive layer lives in the **bridge**, not the mod. This is not just an implementation detail: state there survives a hot reload, character death and reconnection, all of which wipe the Lua side.
 
-### O que o bot lembra
+### What the bot remembers
 
-`GET /memoria` mostra tudo. Vai no prompt a cada chamada, compacto:
+`GET /memoria` shows everything. A compact version goes into the prompt with every call. Here is the original example with an English explanation, leaving the real schema and prompt language unchanged:
 
 ```
-OBJETIVO ATUAL (voce mesmo escolheu, no dia 12): construir fogueira
-O que voce fez antes, e no que deu:
-  dia 14: build torch -> +1 torch, -2 cutgrass, -2 twigs
-  dia 14: build axe -> +1 axe, -1 twigs, -1 flint
-Voce aprendeu que funciona: build axe -> axe (2 de 5)
-NUNCA rendeu nada, pare de tentar: gather deciduoustree (0 de 3)
-NAO da pra construir NADA agora -- falta material. Colete antes: ...
-Mochila quase cheia (1 espaco).
-Ja conquistou: ferramentas.
-PROXIMO MARCO: fogo -- construir uma campfire (cutgrass 3 + log 2)
-Territorio explorado: 4 regioes.
-Nunca foi para: norte (x=-190, z=-370), leste (x=-150, z=-330)
+CURRENT GOAL (you chose it yourself on day 12): build a campfire
+What you did before, and how it turned out:
+  day 14: build torch -> +1 torch, -2 cutgrass, -2 twigs
+  day 14: build axe -> +1 axe, -1 twigs, -1 flint
+You learned this works: build axe -> axe (2 of 5)
+NEVER yielded anything; stop trying: gather deciduoustree (0 of 3)
+You cannot build ANYTHING now — materials missing. Gather first: ...
+Backpack almost full (1 slot).
+Already achieved: tools.
+NEXT MILESTONE: fire — build a campfire (cutgrass 3 + log 2)
+Explored territory: 4 regions.
+Never visited: north (x=-190, z=-370), east (x=-150, z=-330)
 ```
 
-Quatro mecanismos, e o que cada um resolve:
+The mechanisms and what each solves:
 
-**Objetivo (`goal`).** O proprio planner escreve e o bridge mantem entre
-chamadas. Sem isso ele recomeçava do zero a cada 15 segundos.
+**Goal (`goal`).** The planner writes it itself and the bridge keeps it between calls. Without this, it started over every 15 seconds.
 
-**Em disco, em `bridge/memoria.json`.** A memoria vivia so na RAM do bridge, e
-reiniciar o bridge pra corrigir um bug apagava horas de caderno -- justamente
-a parte que o bot nao consegue reconstruir, porque e experiencia acumulada e
-nao estado do jogo. Grava com debounce de 20 s e carrega no start:
-`memoria carregada: 14 anotacoes no caderno, 6 marcos`.
+**On disk, in `bridge/memoria.json`.** Memory used to live only in bridge RAM. Restarting the bridge to fix a bug erased hours of notes, precisely the part the bot cannot reconstruct: accumulated experience rather than game state. Writes use a 20-second debounce and load at startup. The log `memoria carregada: 14 anotacoes no caderno, 6 marcos` means 14 notebook entries and six milestones loaded.
 
-**Diario com RESULTADO.** Cada entrada compara o inventario e os atributos
-antes e depois. E a parte que importa: um diario de intencoes seria so uma
-lista do que ele quis fazer, e repetir intencao e justamente o vicio que
-queremos tirar. O delta e o unico feedback honesto de "funcionou".
+**Journal with RESULTS.** Every entry compares inventory and attributes before and after. That is the part that matters. A journal of intentions would only list what the bot wanted to do, and repeating intentions is precisely the habit we want to remove. The delta is the only honest feedback that something worked.
 
-**Caderno.** Agrega por acao+alvo: quantas vezes tentou, quantas renderam, o
-que rendeu. Produz duas listas no prompt -- o que funciona e o que **nunca**
-funcionou. A segunda vale mais que a primeira.
+**Notebook.** Aggregates by action and target: attempts, successful attempts, and yield. It produces two prompt lists: what works and what has **never** worked. The second is more valuable.
 
-**Roteiro de progressao.** Etapas na ordem real do jogo (ferramentas -> fogo
--> ouro -> science machine -> bau -> conforto), detectadas pelo que ele tem e
-pelo que ja construiu. O prompt mostra sempre o proximo marco concreto, em vez
-de pedir "tenha um objetivo".
+**Progression roadmap.** Stages follow the game's actual order (tools -> fire -> gold -> science machine -> chest -> comfort), detected from possessions and constructions. The prompt always presents the next concrete milestone instead of saying "have a goal."
 
-### Curiosidade
+### Curiosity
 
-O mundo e dividido em celulas de 20 unidades e o bridge marca cada uma que o
-bot pisa. Dai sai "territorio explorado: N regioes" e, melhor, a lista de
-rumos onde ele **nunca** foi, com coordenada pronta pra usar em `goto`. Sem
-isso, "seja curioso" no prompt nao tem como virar acao.
+The world is divided into 20-unit cells and the bridge marks each one the bot enters. This gives "explored territory: N regions" and, more usefully, directions the bot has **never** traveled, with coordinates ready for `goto`. Without this, "be curious" in a prompt cannot become an action.
 
-### Aprender sozinho, e nao receber a resposta
+### Learning independently rather than receiving the answer
 
-Tinha uma tabela escrita a mao no prompt dizendo o que cada chip do WX-78
-fazia. Foi retirada: aquilo e cola, nao aprendizado. O que ficou:
+There used to be a hand-written table in the prompt explaining every WX-78 chip. It was removed because that is a cheat sheet, not learning. What remains:
 
-- **a etiqueta que o jogo mostra.** Nome oficial do item e do chip. Ler isso
-  nao e trapaca, e perceber -- qualquer jogador le.
-- **`inspect`.** Examinar nao muda nada no mundo, faz o personagem comentar em
-  voz alta, e o comentario volta pro planner no campo `falas`. Pro chip
-  termico o WX-78 diz "NO HUDDLING AROUND ME FOR WARMTH, FLESHLINGS": e uma
-  dica, nao um manual. E a acao mais barata de aprendizado que existe.
-- **medir o efeito.** O snapshot manda `hp_max`, `fome_max`, `san_max`, e o
-  caderno registra quando um deles muda. Instalar um chip e ver o numero subir
-  e a unica prova de verdade do que ele faz.
+- **The label the game displays.** The official item and chip names. Reading them is perception, not cheating; any player can read them.
+- **`inspect`.** Inspecting changes nothing in the world, makes the character speak aloud, and returns the comment to the planner in `falas`. For the thermal chip WX-78 says "NO HUDDLING AROUND ME FOR WARMTH, FLESHLINGS": a clue, not a manual. It is the cheapest learning action.
+- **Measuring effects.** The snapshot sends `hp_max`, `fome_max`, and `san_max`, and the notebook records when any changes. Installing a chip and seeing the number increase is the actual evidence of what it does.
 
-### A voz do mundo
+### The voice of the world
 
-Duas fontes que existiam desde sempre e eu nao estava lendo:
+Two sources had always existed but the author was not reading them:
 
-**`ultima_falha`** -- o evento `actionfailed` carrega `data.reason`, que o jogo
-usa pra fazer o personagem reclamar em voz alta
-(`player_common.lua` -> `GetActionFailString`). E o jogo explicando POR QUE
-recusou a acao. Isso faltou em todos os bugs desta sessao: o bot mandava RPC,
-nada acontecia, e nenhum dos dois lados dizia nada.
+**`ultima_falha`**: the `actionfailed` event includes `data.reason`, which the game uses to make the character complain aloud (`player_common.lua` -> `GetActionFailString`). The game is explaining WHY it rejected the action. This was missing from every bug in that session: the bot sent an RPC, nothing happened, and neither side said anything.
 
-As recusas do nosso proprio executor entram no mesmo canal
-(`recusar()` em `executor.lua`). Antes o motivo ficava so no log: o planner
-pedia `build firepit` sem ter rocks, o executor dizia "sem ingredientes" pra
-ninguem, e o pedido voltava igual no ciclo seguinte.
+The executor's own refusals enter the same channel (`recusar()` in `executor.lua`). Previously the reason was only logged: the planner asked for `build firepit` without rocks, the executor said "missing ingredients" to nobody, and the same request came back next cycle.
 
-**`falas`** -- as falas automaticas do personagem, capturadas por volta no
-`talker:Say`. Sao reacoes ao mundo em linguagem natural: fome, frio, o que
-examinou. Informacao de graca, e o planner le texto melhor que numero.
+**`falas`**: the character's automatic speech, captured by wrapping `talker:Say`. These are natural-language reactions to the world: hunger, cold, inspections. Free information, and the planner reads text better than numbers.
 
-## O bot entende o jogo: craft, comida, panela, mundo
+## The bot understands the game: crafting, food, crock pot, world
 
-Tudo que o bot sabe sobre o jogo vem do proprio jogo, lido em tempo de
-execucao. Nenhuma tabela de receita, comida ou bicho e escrita a mao -- toda
-que existiu neste projeto acabou errada (flint como comida, "comida podre nao
-faz mal ao WX-78", 18 receitas fixas que escondiam guarda-chuva e armadura).
+Everything the bot knows about the game comes from the game itself at runtime. No recipe, food or creature table is handwritten. Every such table in this project proved wrong (flint as food, "spoiled food does not harm WX-78," 18 fixed recipes hiding umbrellas and armor).
 
-| fonte | onde | o que da |
-| --- | --- | --- |
-| Scrapbook (`screens/redux/scrapbookdata.lua`) | `bridge/dados_jogo.py` | 1.883 entradas: fome/vida/sanidade/validade de cada comida, vida/dano/loot de cada bicho, armadura, arma, chuva, isolamento, o que cada estacao destrava |
-| `AllRecipes` + builder replica | `scripts/ai/knowledge.lua` | as 543 receitas do WX-78, ingredientes, tecnologia, descricao do menu; o que ja aprendeu e o que da pra fazer agora |
-| `cooking.CalculateRecipe` | `knowledge.lua` | os pratos que a panela faria com o que esta na mochila -- a mesma funcao que o servidor usa |
-| `clock:GetTimeUntilPhase` | `perception.lua` | segundos ate entardecer, noite e dia |
-| `STRINGS.CHARACTERS.<PERSONAGEM>.ANNOUNCE_*` | `perception.lua` | reconhece os avisos que o personagem fala ("SOMETHING IS COMING" = onda de caes) |
-
-O Scrapbook e convertido uma vez por versao do jogo (`scrapbook2json.lua` roda
-no `lua` de verdade) e fica em cache em `bridge/dados_jogo.json`. O catalogo de
-receitas o mod manda uma vez por encarnacao (`POST /receitas`).
-
-### O que vai no prompt a cada plano
-
-- `enciclopedia`: o que o jogo diz de cada coisa que ele carrega e ve
-  (`monstermeat: fome +18.8 vida -20 sanidade -15; no fogo vira cookedmonstermeat`).
-- `livro_de_receitas`: o que da pra fazer agora, o que falta pras receitas do
-  objetivo, o que esta a 2 ingredientes, e o catalogo inteiro por categoria do
-  menu. ~13 mil caracteres -- caro em texto, barato em dinheiro (US$ 0,00006
-  por plano na reserva paga).
-- `estacao`: dias pra proxima estacao, o que ela exige, as receitas que
-  resolvem, das mais faceis pras mais dificeis.
-- `luta`: pra cada bicho por perto, em quantos golpes voce mata e quantos
-  golpes dele aguenta com o que esta equipado, com veredito.
-- `avisos_do_jogo`, `manutencao` (ferramenta quase quebrando, comida quase
-  estragando), `pratos_na_panela`.
-- `sentidos`: seis sentidos na mesma escala de 0 a 100 -- vida, fome,
-  sanidade, temperatura, seco e luz -- com o pior nomeado. A luz cai no
-  ENTARDECER, antes da noite, pra dar tempo de fazer fogo.
-
-### Verbos
-
-`follow goto gather chop mine attack eat equip fuel cook cookpot dry plant
-heal drop store take build inspect say idle`. Os novos:
-
-- `fuel` lenha na fogueira (lenha acende: `firepit.lua:52` chama `Ignite`)
-- `cook` no fogo aceso; `cookpot` na panela (abrir, 4 itens, cozinhar, colher)
-- `dry` no varal; `plant` com `ControllerActionButtonDeploy`
-- `heal` com item que tem o componente `healer`
-- `drop`, `store`, `take` -- mochila e bau
-- `build` de receita com tecnologia anda ate a estacao de craft mais proxima
-
-### Fila de passos
-
-O planner devolve o passo atual e ate 5 seguintes (`passos`). Quando o executor
-termina um passo, o bridge entrega o proximo na hora, sem chamar o LLM. O LLM
-so volta quando a fila acaba, o jogo recusa um passo, um sentido fica urgente,
-chega mensagem no chat ou o plano passa de 4 minutos. Uma mesma falha nao
-dispara replanejamento duas vezes.
-
-### Casa
-
-A base e a estacao de craft se houver, senao o bau, senao a fogueira. O
-entardecer leva o bot de volta; a mochila cheia vira `drop` do lixo (o que a
-enciclopedia diz que tira fome) ou `store` no bau. O que ele viu dentro de
-cada bau fica na memoria -- o jogo so mostra o conteudo de um container pra
-quem o abre, igual a um jogador.
-
-### Reserva paga do cerebro
-
-Quando o pool free inteiro falha num plano, entra `~deepseek/deepseek-v4-flash-latest`
-(5 s, US$ 0,00092 por plano, medido com snapshot real) e, se ele falhar,
-`openai/gpt-oss-20b` (mais barato, mas 23 s -- estoura o intervalo de 15 s).
-**Teto total de US$ 3,00**, acumulado em `bridge/gasto_pago.json`; atingiu,
-desliga de vez. `AI_SURVIVOR_PAID_USD_MAX` e `AI_SURVIVOR_PAID_MODEL` ajustam.
-O gasto aparece em `/health` e o diario marca quando a decisao foi paga.
-
-## Quando o planner para de responder
-
-Modelo free falha de varias formas, e cada uma pede uma reacao diferente. Um
-teste de sobrevivencia de 20 minutos acabou com **15 de 15 respostas
-inutilizaveis** -- o bot sobreviveu inteiro no plano B, sem o LLM decidir nada.
-Vale saber distinguir:
-
-| sintoma | causa | o que fazer |
+| Source | Where | What it provides |
 |---|---|---|
-| `RateLimitError`, `upstream_provider_shared_pool` | pool gratis do provedor saturado | trocar de modelo, de preferencia de **outro provedor** |
-| `NotFoundError` | modelo saiu do catalogo | tirar da lista |
-| corpo vazio, `finish_reason=length` | gastou os tokens RACIOCINANDO | aumentar `max_tokens` |
-| corpo vazio, outro `finish_reason` | provedor com problema | trocar de modelo |
+| Scrapbook (`screens/redux/scrapbookdata.lua`) | `bridge/dados_jogo.py` | 1,883 entries: hunger/health/sanity/spoilage of food, health/damage/loot of creatures, armor, weapons, rain protection, insulation, what each station unlocks |
+| `AllRecipes` + builder replica | `scripts/ai/knowledge.lua` | WX-78's 543 recipes, ingredients, technology, menu descriptions, what has been learned and what can be made now |
+| `cooking.CalculateRecipe` | `knowledge.lua` | Crock pot dishes possible with current inventory, using the same function as the server |
+| `clock:GetTimeUntilPhase` | `perception.lua` | Seconds until dusk, night and day |
+| `STRINGS.CHARACTERS.<PERSONAGEM>.ANNOUNCE_*` | `perception.lua` | Recognizes spoken warnings ("SOMETHING IS COMING" = hound wave) |
 
-O pool satura por **provedor**, nao por modelo: `gemma-4-31b` e
-`gemma-4-26b-a4b` caem juntos, porque os dois sao Google AI Studio. Uma lista
-de fallback com quatro modelos do mesmo provedor nao e fallback nenhum.
+The Scrapbook is converted once per game version (`scrapbook2json.lua` runs on actual Lua) and cached in `bridge/dados_jogo.json`. The mod sends the recipe catalog once per incarnation (`POST /receitas`).
 
-Pra descobrir quem responde agora:
+### What goes into every planning prompt
+
+- `enciclopedia`: what the game says about each item carried or seen (`monstermeat`: hunger +18.8, health -20, sanity -15; roasting produces `cookedmonstermeat`).
+- `livro_de_receitas`: what can be crafted now, what is missing for recipes related to the goal, recipes only two ingredients away, and the entire catalog by menu category. About 13,000 characters; expensive in text, cheap in money (US$0.00006 per plan in the author's paid reserve).
+- `estacao`: days until the next season, its requirements, recipes that address them from easiest to hardest.
+- `luta`: for each nearby creature, hits needed to kill it, how many of its hits the bot can withstand with equipped items, and a verdict.
+- `avisos_do_jogo`, `manutencao` (tool near breaking, food near spoiling), `pratos_na_panela`.
+- `sentidos`: six senses on the same 0–100 scale — health, hunger, sanity, temperature, dryness and light — with the worst identified. Light falls at DUSK, before night, allowing time to make a fire.
+
+### Verbs
+
+`follow goto gather chop mine attack eat equip fuel cook cookpot dry plant heal drop store take build inspect say idle`. New ones:
+
+- `fuel`: wood on a campfire (wood ignites it: `firepit.lua:52` calls `Ignite`).
+- `cook`: on an active fire; `cookpot`: in the crock pot (open, add four items, cook, harvest).
+- `dry`: drying rack; `plant`: with `ControllerActionButtonDeploy`.
+- `heal`: with an item that has the `healer` component.
+- `drop`, `store`, `take`: backpack and chest.
+- `build`: for recipes requiring technology, walk to the nearest crafting station.
+
+### Step queue
+
+The planner returns the current step and up to five subsequent ones (`passos`). When the executor finishes a step, the bridge immediately hands it the next without calling the LLM. The LLM returns only when the queue ends, the game rejects a step, a sense becomes urgent, a chat message arrives, or a plan exceeds four minutes. The same failure does not trigger replanning twice.
+
+### Home
+
+The base is the crafting station if present, otherwise the chest, otherwise the fire. Dusk takes the bot back; a full backpack prompts `drop` for rubbish (what the encyclopedia says reduces hunger) or `store` in a chest. Contents seen inside each chest are remembered. As with a player, the game only shows a container's contents to whoever opens it.
+
+### Paid reserve for the brain
+
+When the entire free pool fails on a plan, `~deepseek/deepseek-v4-flash-latest` takes over (5 seconds, US$0.00092 per plan measured with a real snapshot). If that fails, `openai/gpt-oss-20b` is used (cheaper but 23 seconds, beyond the 15-second interval).
+
+**Total cap of US$3.00**, accumulated in `bridge/gasto_pago.json`. Once reached, it switches off permanently. `AI_SURVIVOR_PAID_USD_MAX` and `AI_SURVIVOR_PAID_MODEL` configure it. Spending appears in `/health`, and the journal records paid decisions.
+
+## When the planner stops responding
+
+Free models fail in different ways, each requiring a different reaction. A 20-minute survival test ended with **15 of 15 unusable responses**: the bot survived the whole time on plan B without any LLM decisions.
+
+| Symptom | Cause | Action |
+|---|---|---|
+| `RateLimitError`, `upstream_provider_shared_pool` | Provider's free pool saturated | Switch models, preferably to a different **provider** |
+| `NotFoundError` | Model removed from catalog | Remove it from the list |
+| Empty body, `finish_reason=length` | Tokens consumed by REASONING | Increase `max_tokens` |
+| Empty body, another `finish_reason` | Provider problem | Switch models |
+
+Pools saturate by **provider**, not model: `gemma-4-31b` and `gemma-4-26b-a4b` fail together because both are Google AI Studio. A fallback list of four models from one provider is no fallback at all.
+
+To find what is responding now:
 
 ```bash
-python3 bridge/list_free_models.py      # quais modelos free existem hoje
+python3 bridge/list_free_models.py      # which free models exist today
 ```
 
-E um teste de resposta de verdade, que e o que importa:
+And an actual response test, which is what matters:
 
 ```python
 r = cli.chat.completions.create(model=m, max_tokens=120,
@@ -703,371 +488,181 @@ r = cli.chat.completions.create(model=m, max_tokens=120,
 print(r.choices[0].message.content, r.choices[0].finish_reason)
 ```
 
-Dois erros meus que mantiveram o planner morto por 20 minutos, mesmo com
-modelos disponiveis:
+The example messages mean “Reply only with JSON” and “Return {\"ok\":true}”; the original literal test input is retained.
 
-1. **`_preferred` grudado.** O modelo preferido ficava fixo num que devolvia
-   vazio sempre, e as duas tentativas do orcamento iam pro mesmo lugar. A
-   rotacao existia e nao girava. Hoje o preferido e solto na primeira resposta
-   inutilizavel.
-2. **O default apontava pro pior.** `run_openrouter.sh` começava por
-   `gemma-4-31b`, justamente o que vivia em 429, e ele e sempre o primeiro da
-   fila.
+Two mistakes kept the author's planner dead for 20 minutes, even with models available:
 
-### Plano B: sobreviver sem o planner
+1. **Stuck `_preferred`.** The preferred model stayed fixed on one always returning empty, and both budgeted attempts went to it. Rotation existed but did not rotate. Now the preferred model is released on the first unusable response.
+2. **The default pointed to the worst model.** `run_openrouter.sh` started with `gemma-4-31b`, the model constantly returning 429, always first in the queue.
 
-`_plano_b()` no bridge decide a partir do snapshot, sem LLM. Nao tenta ser
-inteligente; tenta manter vivo, na ordem em que as coisas matam:
+### Plan B: survival without the planner
 
-1. comer, se ha fome e comida de verdade na mochila
-2. temperatura critica: ficar quieto e deixar o reflexo do mod agir
-3. colher o recurso acionavel mais proximo que nao seja bicho
-4. nada por perto: andar pra uma regiao nunca visitada
+`_plano_b()` in the bridge decides from the snapshot without an LLM. It does not try to be clever; it tries to stay alive in the order in which things kill:
 
-Com mochila cheia ele devolve `idle`, porque colher seria recusado -- insistir
-ali virou loop uma vez, pedindo o mesmo item do chao sem parar.
+1. Eat if hungry and real food is in the backpack.
+2. Critical temperature: stay still and let the mod's reflex act.
+3. Gather the nearest actionable resource that is not a creature.
+4. Nothing nearby: walk to a never-visited region.
 
-O fallback anterior era `follow`, que num mundo sem lider **nao faz nada**: o
-bot passou minutos parado enquanto a fome caia. Um fallback que nao age e pior
-que nenhum, porque esconde o problema.
+With a full backpack it returns `idle`, since gathering would be refused. Insisting once caused a loop repeatedly requesting the same ground item.
 
-## Armadilhas que custaram caro
+The previous fallback was `follow`, which in a leaderless world **does nothing**. The bot stood still for minutes while hunger fell. A fallback that does not act is worse than none because it conceals the problem.
 
-Tudo abaixo foi descoberto testando, nao lendo documentacao. Cada item custou
-pelo menos uma sessao -- e tres personagens.
+## Costly pitfalls
 
-**`DoAction(buffaction)` nao avisa o servidor.** Num cliente que preve, ele so
-chama `locomotor:PreviewAction()`. Quem manda o RPC e o `preview_cb` do
-buffaction, e quem define esse callback e quem CRIOU a acao: `DoActionButton`
-define o seu, `OnLeftClick` o dele. O buffaction que sai de
-`GetActionButtonAction(alvo)` vem cru, sem callback nenhum. Resultado: o
-cliente rodava a animacao de colher, o recurso ficava intacto no servidor, e o
-personagem **travava** em `doshortaction` com `CanLocomote=false` -- sem andar
-nem agir, nao so pro bot. Mandar o servidor pra `idle` nao resolve: o estado
-preso e local. Ver `E.act_on` e `E.unstick` em `executor.lua`.
+Everything below was discovered through testing, rather than reading documentation. Each item cost the original author at least one session — and in total, three characters.
 
-**Action code montado na mao e descartado em silencio.** `RPC.UseItemFromInvTile`
-com `ACTIONS.EAT.code` num item que nao aceita EAT: o RPC sai, nada acontece,
-nenhum log dos dois lados. O planner pedia "eat" a cada 15 s enquanto a fome
-caia. Pergunte ao jogo quais acoes existem
-(`playeractionpicker:GetInventoryActions`) e execute uma delas.
+**`DoAction(buffaction)` does not notify the server.** On a predicting client it only calls `locomotor:PreviewAction()`. The buffaction's `preview_cb` sends the RPC, and whoever CREATED the action sets that callback: `DoActionButton` sets its own, `OnLeftClick` sets its own. The buffaction returned from `GetActionButtonAction(target)` is raw, with no callback. The result: the client played the gathering animation while the resource remained intact on the server, and the character became **stuck** in `doshortaction` with `CanLocomote=false`, unable to move or act — even for a human. Sending the server to `idle` does not fix it because the stuck state is local. See `E.act_on` and `E.unstick` in `executor.lua`.
 
-**Fogueira no snapshot sem o estado do fogo = 45 planos perdidos.** O bot
-passou tres horas e meia em pe a **1,1 de uma firepit com 0% de combustivel,
-apagada**, a 11 graus e chovendo, repetindo `goto firepit` -- 45 anotacoes no
-caderno, todas marcadas como "rendeu". Nada no snapshot distinguia fogo aceso
-de fogo morto, entao o planner raciocinava certo ("preciso ficar no firepit
-para aquecer") sobre um mundo que ele nao conseguia enxergar; e o reflexo de
-temperatura corria pra mesma fogueira morta. O mesmo padrao das tags `edible`
-e `workable` que faltavam: a cegueira nao da erro, da decisao absurda.
+**A manually assembled action code is silently discarded.** `RPC.UseItemFromInvTile` with `ACTIONS.EAT.code` on an item that does not accept EAT sends the RPC, but nothing happens and neither side logs anything. The planner requested "eat" every 15 seconds as hunger fell. Ask the game what actions exist (`playeractionpicker:GetInventoryActions`) and execute one of them.
 
-As tres tags sao do jogo e **chegam ao cliente** -- `burnable.lua` faz
-`AddOrRemoveTag("fire", burning)`, e `componentactions.lua`, que roda no
-cliente, decide acoes com elas:
+**A fire in the snapshot without fire state = 45 wasted plans.** The bot spent three and a half hours standing **1.1 units from an extinguished firepit with 0% fuel**, in rain at 11 degrees, repeating `goto firepit`. There were 45 notebook entries, all marked successful. Nothing in the snapshot distinguished a burning fire from a dead one. The planner reasoned correctly ("I need to stay near the firepit to warm up") about a world it could not see, and the temperature reflex ran to the same dead fire. This is the same pattern as the missing `edible` and `workable` tags: blindness produces no error, just absurd decisions.
 
-| tag | significado |
-| --- | --- |
-| `fire` | queimando agora (`acesa` no snapshot) |
-| `canlight` | apagada e acendivel |
-| `fueldepleted` | sem combustivel |
-| `BURNABLE_fueled` | aceita lenha (`aceita_lenha`) |
+The tags belong to the game and **reach the client**. `burnable.lua` calls `AddOrRemoveTag("fire", burning)`, and client-side `componentactions.lua` chooses actions with them:
 
-**Nao existe acao de "acender" uma fogueira sem tocha: lenha acende.**
-`firepit.lua:52` (`onfuelchange`) chama `burnable:Ignite()` quando a secao de
-combustivel sobe e ela nao esta queimando. Ou seja, `ADDFUEL` resolve os dois
-problemas de uma vez -- por isso o vocabulario ganhou `fuel` e nao `light`.
+| Tag | Meaning |
+|---|---|
+| `fire` | Currently burning (`acesa` in snapshot) |
+| `canlight` | Extinguished and can be lit |
+| `fueldepleted` | Out of fuel |
+| `BURNABLE_fueled` | Accepts wood (`aceita_lenha`) |
 
-**E a acao de abastecer nao e sempre `ADDFUEL`.** Chovendo, o jogo troca por
-`ADDWETFUEL` (`componentactions.lua:1314`, `inst:GetIsWet()`). Pedir a errada
-perde o RPC calado -- a mesma armadilha do action code montado na mao. Quem
-escolhe e o jogo, via `GetUseItemActions(alvo, item)`. Medido na correcao:
-`twigs -> ADDWETFUEL em firepit`, e no servidor `fuel 0% -> 4%,
-IsBurning() = true`.
+**There is no separate action to light a fire without a torch: adding wood lights it.** `firepit.lua:52` (`onfuelchange`) calls `burnable:Ignite()` when the fuel section rises and the fire is not burning. Thus `ADDFUEL` solves both problems at once. That is why the vocabulary gained `fuel` rather than `light`.
 
-**Item do inventario no alvo precisa de target explicito no RPC.** O caminho
-do cliente (`PlayerController:DoControllerUseItemOnSceneFromInvTile`) manda o
-RPC **sem** target: quem joga de controle esta mirando, e o servidor resolve
-pela mira. O bot nao tem mira. Mas o RPC aceita target
-(`networkclientrpc.lua:773`, `optentity(target)`), e e assim que
-`RemoteControllerUseItemOnSceneFromInvTile` manda. Ver `E.use_item_on`.
+**And fueling is not always `ADDFUEL`.** In rain the game switches to `ADDWETFUEL` (`componentactions.lua:1314`, `inst:GetIsWet()`). Asking for the wrong one silently loses the RPC, the same trap as constructing action codes by hand. The game chooses through `GetUseItemActions(target, item)`. Measured after correction: `twigs -> ADDWETFUEL em firepit` and on the server fuel 0% -> 4%, `IsBurning() = true`.
 
-**O ambiente do mod nao tem `next`, `unpack` nem `pcall`.** `CreateEnvironment`
-(`mods.lua`) da ao mod so `pairs ipairs print math table type string tostring
-require Class TUNING GLOBAL`, sem metatable de fallback. Um `next(t)` solto da
-erro em runtime; tem que ser `GLOBAL.next`. Funcao declarada sem `local` vira
-global do mod -- no servidor, o `strict.lua` recusa (o guardiao que falhou 3x).
+**An inventory item used on a target needs an explicit target in its RPC.** The client path (`PlayerController:DoControllerUseItemOnSceneFromInvTile`) sends the RPC **without** a target. A controller user is aiming, and the server resolves the aim. The bot has no aim, but the RPC accepts target (`networkclientrpc.lua:773`, `optentity(target)`), and that is how `RemoteControllerUseItemOnSceneFromInvTile` sends it. See `E.use_item_on`.
 
-**O `json.encode` do DST gera escape que o JSON padrao recusa.** O catalogo de
-97 KB voltou "Invalid \escape" na coluna 1782: descricao do menu com apostrofo
-vira `\'`. Regex de "barra nao seguida de escape valido" nao serve -- quebra a
-barra escapada seguida de letra. O bridge le os escapes aos pares
-(`_json_tolerante`).
+**The mod environment has no `next`, `unpack` or `pcall`.** `CreateEnvironment` (`mods.lua`) gives the mod only `pairs ipairs print math table type string tostring require Class TUNING GLOBAL`, without a fallback metatable. A bare `next(t)` fails at runtime; it must be `GLOBAL.next`. A function declared without `local` becomes a mod global. On the server `strict.lua` rejects it (the guardian failed three times).
 
-**Queda de conexao abre um popup que espera alguem clicar OK.**
-`OnNetworkDisconnect` (`mainfunctions.lua:1810`) so volta ao menu pelo botao. No
-Xvfb o bot ficou parado ali. O auto-connect embrulha a funcao e chama
-`DoRestart(false)` 5 s depois.
+**DST's `json.encode` generates escapes standard JSON rejects.** The 97 KB catalog returned "Invalid \escape" at column 1782: an apostrophe in a menu description becomes `\'`. A regex for "backslash not followed by a valid escape" does not work: it breaks an escaped backslash followed by a letter. The bridge reads escapes in pairs (`_json_tolerante`).
 
-**Pedir personagem fora da tela de personagem derruba a conexao.** Logo depois
-da morte o jogo manda a retomada da sessao sozinho; o `SendSpawnRequestToServer`
-do bot chegou junto, o servidor criou o WX-78 e o cliente caiu no mesmo
-segundo. Depois disso `GetIsClient()` continuava `true` e o bot pediu personagem
-290 vezes numa conexao morta. So pede com `LobbyScreen` ativa.
+**Connection loss opens a popup waiting for someone to click OK.** `OnNetworkDisconnect` (`mainfunctions.lua:1810`) only returns to the menu through the button. The bot got stuck there inside Xvfb. Auto-connect wraps the function and calls `DoRestart(false)` five seconds later.
 
-**"Ocupado" que encerra o intent e falha calada.** `use_item_on` devolvia `false`
-com o personagem ocupado, e `cook`/`fuel` davam o intent por terminado -- intent
-recebido, nada aconteceu, nenhum log. Agora devolve o motivo e quem chama tenta
-no tick seguinte.
+**Requesting a character outside the character screen disconnects.** Immediately after death the game itself sends session resumption. The bot's `SendSpawnRequestToServer` arrived at the same time, the server created WX-78, and the client disconnected in the same second. After that `GetIsClient()` remained `true` and the bot requested a character 290 times on a dead connection. Only request with `LobbyScreen` active.
 
-**Container que nao empilha recebe UM item por RPC.** A panela tem
-`acceptsstacks = false`; `MoveInvItemFromAllOfSlot` move um e devolve o resto da
-pilha ao mesmo slot (`container.lua`, "non-stacking container"). Encher a
-panela sao 4 RPCs.
+**"Busy" ending an intent is a silent failure.** `use_item_on` returned `false` with the character busy, and `cook`/`fuel` treated the intent as finished — received intent, no effect, no log. Now it returns the reason and the caller retries on the next tick.
 
-**Sem caminho e propriedade do lugar, nao da entidade.** Havia 9 `corn_cooked`
-do outro lado da agua. Marcando um por vez, o bot gastou 12 s em cada -- e
-morreu de fome de novo. Agora tudo a 5 unidades do alvo travado e marcado
-junto, por 10 minutos.
+**A non-stacking container receives ONE item per RPC.** The crock pot has `acceptsstacks = false`; `MoveInvItemFromAllOfSlot` moves one and returns the remaining stack to the same slot (`container.lua`, "non-stacking container"). Filling the pot requires four RPCs.
 
-**O delta de aprendizado atravessava a morte.** O par morte/renascimento caiu
-em cima de um `gather corn_cooked`, e o caderno registrou que colher milho
-rende +100 de vida e +53 de fome. O snapshot carrega `encarnacao` (o GUID muda
-quando o jogo recria o personagem); a morte vira entrada propria no diario.
+**No path is a property of the place, not the entity.** Nine `corn_cooked` were on the other side of water. Marking one at a time cost 12 seconds each, and the bot starved again. Now everything within five units of the stuck target is marked together for ten minutes.
 
-**`spoiled_food` nao e comida: comer TIRA 10 de fome e 1 de vida.** Ele carrega
-`edible_GENERIC` como qualquer alimento, entao qualquer teste por tag o aceita
--- mas `prefabs/spoiledfood.lua:142` usa `TUNING.SPOILED_HUNGER`, que vale
-**-10** (`tuning.lua:2067`), e `SPOILED_HEALTH = -1`. Nao e "alimenta pouco":
-alimenta negativo.
+**The learning delta crossed death.** A death/respawn pair overlapped `gather corn_cooked` and the notebook recorded that gathering corn gave +100 health and +53 hunger. The snapshot now includes `encarnacao` (the GUID changes when the game recreates the character); death gets its own journal entry.
 
-Isso custou um personagem. Com fome 20 o bot comeu podre tres vezes seguidas
-(-30 de fome) com sementes a 6,4 de distancia, e eu tinha ajudado de duas
-formas: o plano B tinha um "ultimo recurso: so resta podre, come podre", e o
-prompt afirmava que "comida podre nao te faz mal porque voce e um robo". A
-segunda frase era minha invencao a partir do nome do personagem. O que o WX-78
-tem de verdade e `eater:SetIgnoresSpoilage(true)` (`prefabs/wx78.lua:754`):
-ele ignora a DETERIORACAO -- carne velha rende o valor cheio pra ele. Mas
-`spoiled_food` e outro prefab, com valor negativo proprio, e isso vale pra
-todo mundo.
+**`spoiled_food` is not food: eating it SUBTRACTS 10 hunger and 1 health.** It has `edible_GENERIC` like any food, so tag tests accept it. But `prefabs/spoiledfood.lua:142` uses `TUNING.SPOILED_HUNGER`, which is **-10** (`tuning.lua:2067`), and `SPOILED_HEALTH = -1`. It does not feed a little; it feeds negatively.
 
-Hoje `perception.lua` nao marca mais podre como `edible`, o ramo do plano B
-deixou de existir e o prompt diz o numero. O oposto tambem importa: podre
-**serve** de combustivel (`fuelvalue = SMALL_FUEL`) e de adubo.
+This cost a character. At 20 hunger the bot ate rot three times in a row (-30 hunger) with seeds 6.4 units away. The author contributed in two ways: plan B had "last resort: only rot left, eat rot," and the prompt claimed "spoiled food cannot hurt you because you are a robot." That was an invented inference from the character's name. WX-78 actually has `eater:SetIgnoresSpoilage(true)` (`prefabs/wx78.lua:754`): it ignores DETERIORATION, so old meat yields full value. But `spoiled_food` is a separate prefab with its own negative value, applicable to everyone.
 
-**Quase toda comida e combustivel de fogueira, e isso e uma armadilha.** A tag
-`BURNABLE_fuel` esta nas toras, nos gravetos -- e em praticamente todo
-alimento, berries e milho assado incluidos. Sem filtro, `E.abastecer` queima o
-jantar. Hoje o fallback de combustivel pula o que e `edible` e devolve a
-recusa por extenso ("so tenho comida, e comida nao se queima; corte uma
-arvore"), que chega ao planner em `ultima_falha` -- quem decide cortar a
-arvore e ele.
+Now `perception.lua` no longer marks rot `edible`, the plan B branch is removed, and the prompt gives the number. The opposite also matters: rot **does** serve as fuel (`fuelvalue = SMALL_FUEL`) and fertilizer.
 
-O podre e a excecao que fecha a conta: como ele deixou de contar como `edible`
-(acima), o filtro nao o protege, e e isso que se quer. `spoiled_food` esta em
-primeiro lugar na lista de combustivel, antes da tora: queimar lixo nao custa
-nada, e queimar graveto ou grama custa a ferramenta e a corda que eles viriam
-a ser. Com 77 unidades na mochila, foi assim que a fogueira voltou a acender
-sem gastar material.
+**Almost all food is fire fuel, which is a trap.** `BURNABLE_fuel` is present on logs, twigs and nearly every food, including berries and roasted corn. Unfiltered, `E.abastecer` burns dinner. Now the fuel fallback skips anything marked `edible` and returns a textual refusal ("I only have food and food must not be burned; chop a tree"). This reaches the planner in `ultima_falha`; the planner makes the decision to chop.
 
-**As tags `edible` e `workable` nao existem.** O jogo marca por TIPO:
-`edible_VEGGIE`, `edible_MEAT`, `edible_BERRY` (de `AddTag("edible_"..foodtype)`
-em components/edible.lua) e `CHOP_workable`, `MINE_workable`. Procurar a tag
-generica nao da erro -- da `false` em tudo, sempre. O bot ficou com fome 44
-carregando 20 berries e 6 cenouras, sem saber que eram comida, e o plano B,
-que escolhe comida por essa flag, nao via nada pra comer.
+Rot is the exception that makes the rule work: because it stopped counting as `edible`, the filter no longer protects it, as intended. `spoiled_food` is first on the fuel list, before logs. Burning trash costs nothing; burning twigs or grass costs the tools and rope they could become. With 77 units in the backpack, the fire was relit without spending materials.
 
-**A tag `workable` nao existe.** Cada entidade trabalhavel recebe
-`<ACAO>_workable`: `CHOP_workable` numa arvore, `MINE_workable` numa pedra. Com
-`"workable"` no filtro de percepcao, arvore e pedra NUNCA entravam no snapshot
--- de 41 entidades num raio de 30, passava 1. E o efeito colateral enganava:
-o planner continuava pedindo `chop evergreen` porque evergreen esta citado no
-prompt, ou seja, inventava o alvo a partir da lista de acoes sem ver arvore
-nenhuma, e a culpa parecia ser do executor.
+**The `edible` and `workable` tags do not exist.** The game marks by TYPE: `edible_VEGGIE`, `edible_MEAT`, `edible_BERRY` (from `AddTag("edible_"..foodtype)` in components/edible.lua) and `CHOP_workable`, `MINE_workable`. Looking up generic tags returns false for everything without an error. The bot had 44 hunger while carrying 20 berries and six carrots, unaware that they were food. Plan B, which selects food using this flag, saw nothing edible.
 
-**Action code nao se pega de tabela, nem da internet.** Em `actions.lua`:
+**The `workable` tag does not exist.** Each workable entity gets `<ACAO>_workable`: `CHOP_workable` on a tree, `MINE_workable` on a rock. With `"workable"` in the perception filter, trees and rocks NEVER appeared in the snapshot. Only one of 41 entities within radius 30 passed. The misleading side effect was the planner still asking for `chop evergreen` because evergreen appeared in the prompt, inventing a target from the action list without seeing a tree and making the executor look at fault.
+
+**Action codes cannot be taken from a table or the internet.** In `actions.lua`:
 
 ```lua
 table.insert(ACTION_IDS, k)
-v.code = #ACTION_IDS        -- a POSICAO de insercao
+v.code = #ACTION_IDS        -- the insertion POSITION
 ```
 
-O code e o indice numa tabela percorrida com `pairs`, que em Lua nao garante
-ordem. Uma lista de codes copiada de um wiki fica errada na proxima
-atualizacao do jogo, porque inserir uma acao renumera as seguintes -- e o
-sintoma de um code errado e RPC descartado em silencio, sem erro em nenhum dos
-dois lados. Leia o code em runtime, da BufferedAction que o jogo acabou de
-oferecer, nunca de uma lista.
+The code is an index into a table iterated with `pairs`, which does not guarantee order in Lua. A wiki's list of codes becomes wrong with a game update because inserting an action renumbers the following ones. A bad code manifests as an RPC silently discarded, with no error on either side. Read the code at runtime from the BufferedAction just offered by the game, never from a list.
 
-**Usar item de inventario tem seu proprio caminho.** `DoAction` e a replica
-(`inv:ControllerUseItemOnSelfFromInvTile`) tem ramos que terminam em `return`
-silencioso no cliente. O que funciona e mandar o RPC na mao com o code da acao
-real: `RPC.ControllerUseItemOnSelfFromInvTile(code, item, mod_name)` pra comer,
-`RPC.UseItemFromInvTile(code, item, nil, mod_name)` pra equipar. Medicao do
-antes e depois: 8 berries e fome 20, dez eventos `berries -> EAT`, 45 s --
-estoque intacto em 8 e fome caida pra 12. Depois da correcao: 3 berries
-consumidas, fome 20 -> 41.
+**Using an inventory item has its own path.** `DoAction` and the replica (`inv:ControllerUseItemOnSelfFromInvTile`) have branches ending in a silent client-side `return`. What works is sending the RPC manually with the actual action code: `RPC.ControllerUseItemOnSelfFromInvTile(code, item, mod_name)` to eat, `RPC.UseItemFromInvTile(code, item, nil, mod_name)` to equip. Before: eight berries, hunger 20, ten `berries -> EAT` events, 45 seconds — stock still eight and hunger down to 12. After: three berries consumed, hunger 20 -> 41.
 
-**O inventario tem um lock proprio.** `inventory_classified._busy`, lido por
-`IsBusy()` antes de qualquer uso de item. Com ele preso nenhum EAT ou EQUIP
-passa, e passa calado. Insistir em cima dele prende o personagem -- um
-travamento diferente do stategraph, que exige limpar os dois.
+**Inventory has its own lock.** `inventory_classified._busy`, read by `IsBusy()` before every item use. If stuck, no EAT or EQUIP passes, silently. Persisting locks the character — a different deadlock from the stategraph, requiring both to be cleared.
 
-**"Ocupado" nao e "travado".** Derrubar uma arvore leva varias machadadas e o
-personagem fica em `doing` todo esse tempo, legitimamente. Um destrave
-automatico que olhe so `IsDoingOrWorking()` aborta o corte no meio. A
-assinatura do deadlock de predicao e `doing` **e** `CanLocomote() == false`.
+**"Busy" is not "stuck".** Felling a tree takes several swings and the character legitimately remains `doing` throughout. An automatic unlock checking only `IsDoingOrWorking()` interrupts chopping halfway. The prediction deadlock signature is `doing` **and** `CanLocomote() == false`.
 
-**`strict.lua` recusa global nova.** `_MINHA_VAR = x` no console do servidor
-falha com `variable '_MINHA_VAR' is not declared` -- e falha so no print, que
-nao sai. Guarde estado em campo de entidade (`TheWorld._lab_guard`). Isto me
-custou tres personagens: eu anunciava um guardiao que nunca tinha sido criado.
-Confira sempre o print de confirmacao, nunca o envio do comando.
+**`strict.lua` rejects a new global.** `_MINHA_VAR = x` in the server console fails with `variable '_MINHA_VAR' is not declared`, and only the print reveals the failure (it does not appear). Store state in an entity field (`TheWorld._lab_guard`). This cost the author three characters: a guardian was announced but never created. Always check the confirmation print rather than the sending of the command.
 
-**`steam -applaunch` ignora o seu DISPLAY.** Ele so manda um comando IPC pro
-Steam que JA esta rodando, e esse Steam lanca o jogo no ambiente dele --
-inclusive no display dele. Resultado medido: a janela abriu no `:0`, na cara de
-quem estava usando a maquina, com o Xvfb ignorado por completo. Lance a mesma
-cadeia que o Steam usaria, mas como processo seu:
-`SteamLinuxRuntime_soldier/_v2-entry-point --verb=waitforexitandrun --
-SteamLinuxRuntime/scout-on-soldier-entry-point-v2 -- bin64/dontstarve_steam_x64`.
+**`steam -applaunch` ignores your DISPLAY.** It sends IPC to the Steam process ALREADY running, and that Steam launches the game in its own environment, including its own display. Observed result: the window opened on `:0` in front of the person using the machine, ignoring Xvfb entirely. Launch the same process chain Steam would use, but as your own process:
+`SteamLinuxRuntime_soldier/_v2-entry-point --verb=waitforexitandrun -- SteamLinuxRuntime/scout-on-soldier-entry-point-v2 -- bin64/dontstarve_steam_x64`.
 
-**O cliente precisa rodar de dentro de `data/`.** Shaders, anim e bundles sao
-resolvidos por caminho relativo. Lancado de outro diretorio ele morre com
-`Missing Shader 'shaders/font.ksh'` e um assert em `HWEffect.cpp(87)` -- o
-arquivo existe, dentro de `data/databundles/shaders.zip`. O servidor dedicado
-roda igual: o cwd do processo dele e `.../Dedicated Server/data`.
+**The client must run inside `data/`.** Shaders, animations and bundles resolve by relative paths. Launched elsewhere, it dies with `Missing Shader 'shaders/font.ksh'` and an assertion in `HWEffect.cpp(87)`. The file exists inside `data/databundles/shaders.zip`. The dedicated server runs the same way: its process cwd is `.../Dedicated Server/data`.
 
-**`TheGlobalInstance` nao existe quando o modmain roda.** Ele nasce em
-`main.lua:441`, depois dos mods. Agendar task nele direto do modmain falha
-("TheGlobalInstance ainda nao existe"). A tela de multiplayer e construida bem
-depois: `AddClassPostConstruct("screens/redux/multiplayermainscreen", ...)` e o
-gancho que pega o menu com tudo pronto e ainda sem partida.
+**`TheGlobalInstance` does not exist when modmain runs.** It is created in `main.lua:441`, after mods. Scheduling a task on it directly from modmain fails ("TheGlobalInstance does not exist yet"). The multiplayer screen is constructed much later: `AddClassPostConstruct("screens/redux/multiplayermainscreen", ...)` catches the menu with everything ready and before a match.
 
-**Detectar o cliente por nome de processo tem duas armadilhas.** `pgrep -f`
-casa com a propria linha de comando de quem procura, entao o script acusa um
-cliente aberto que e ele mesmo -- o mesmo laco que ja matou um shell aqui via
-`pkill -f`. E `pgrep -x` nao serve porque o kernel trunca o nome em 15
-caracteres e `dontstarve_steam_x64` tem 20. O que funciona e ler
-`/proc/PID/exe`: um shell que menciona o binario tem `exe = /bin/bash`.
+**Detecting a client by process name has two traps.** `pgrep -f` matches the searcher's own command line, so the script detects itself as an open client — the same trap that previously killed a shell using `pkill -f`. `pgrep -x` does not work because the kernel truncates names to 15 characters and `dontstarve_steam_x64` has 20. Reading `/proc/PID/exe` works: a shell mentioning the binary has `exe = /bin/bash`.
 
-**Editar o mod no projeto nao muda nada no jogo.** O jogo le a copia em
-`mods/ai_survivor`. Rode `./install_mod.sh` -- eu perdi uma rodada de teste
-depurando um auto-connect que nunca tinha sido instalado, e a pista estava na
-lista de `modimport` do client_log, onde o arquivo novo nao aparecia.
+**Editing the mod in the project does not change the game.** The game reads the copy in `mods/ai_survivor`. Run `./install_mod.sh`. The author lost a test round debugging an auto-connect that had never been installed; the clue was the client_log `modimport` list, where the new file was absent.
 
-**Invencibilidade congela a temperatura.** `temperature.lua:318` retorna de
-`OnUpdate` quando `health:IsInvincible()`. Um teste de frio com god mode
-ligado mede nada: o valor fica parado e parece que o reflexo nao funcionou.
+**Invincibility freezes temperature.** `temperature.lua:318` returns from `OnUpdate` when `health:IsInvincible()`. A cold test with god mode on measures nothing: the value stays fixed and the reflex appears broken.
 
-**Firepit spawnada nasce apagada.** `InitializeFuelLevel(0)`: ela existe, da
-pra ver, e nao aquece. O bot andou 40 unidades ate ela e continuou congelando.
+**A spawned firepit begins extinguished.** `InitializeFuelLevel(0)`: it exists and is visible but gives no warmth. The bot walked 40 units to it and kept freezing.
 
-**O bot e nomade.** Ele colhe, anda, colhe de novo -- 70 unidades em um
-minuto. Cenario de teste montado num ponto fixo mede outra coisa dois minutos
-depois. Use `./test_server.sh cenario <prefab>`, que monta em volta de onde
-ele esta e limpa o resto.
+**The bot is nomadic.** It gathers, walks and gathers again, covering 70 units in a minute. A test scenario built at a fixed point measures something else two minutes later. Use `./test_server.sh cenario <prefab>`, which builds around the bot and clears the rest.
 
-**Recurso colhido continua existindo.** Um sapling colhido e a mesma entidade,
-mesmo prefab, so sem a tag `pickable`. Sem a lista de esgotados do executor, o
-bot reescolhia o arbusto que acabou de colher. Por isso o snapshot manda
-`ready` por grupo, e nao so `n`.
+**A gathered resource still exists.** A harvested sapling is the same entity and prefab, merely without the `pickable` tag. Without the executor's exhausted-resource list, the bot chose the bush it just harvested. The snapshot therefore sends `ready` per group, not only `n`.
 
-**Prefab com nome de recurso pode ser bicho.** O planner pediu
-`gather grassgekko` raciocinando que grama serve pra fabricar. Grassgekko e um
-lagarto que imita grama e foge: o bot perseguiu de 17,8 pra 4,7 e depois pra
-11, perdendo terreno.
+**A prefab named like a resource may be a creature.** The planner asked for `gather grassgekko`, reasoning that grass is useful for crafting. Grassgekko is a lizard that mimics grass and flees. The bot chased it from 17.8 to 4.7 and then 11 units, losing ground.
 
-**Alvo inalcancavel nao se afasta: ele TRAVA.** A regra de desistencia olhava
-alvo que ganha distancia (presa que foge) e nao cobria o caso que matou um
-personagem: `corn_cooked` a 7,7 do outro lado da agua. O log repetiu
-`corn_cooked a 7.7 - andando` cinquenta vezes, com o decimal identico,
-enquanto a fome ia de 27 a 0 -- e o planner, que recebia o intent como "em
-andamento", nunca foi avisado de que aquele caminho nao existia; ele
-reafirmava o mesmo alvo a cada plano. O teste certo e progresso, nao
-afastamento: 12 s de caminhada sem encurtar 0,3 significa que nao ha caminho.
-Desiste, marca o alvo e manda a recusa pro planner, que e quem escolhe outro.
-Vale para `goto` tambem.
+**An unreachable target does not move away: it gets STUCK.** The abandonment rule looked for a target gaining distance (fleeing prey) and did not cover a case that killed a character: `corn_cooked` 7.7 units away across water. The log repeated `corn_cooked a 7.7 - andando` 50 times with identical decimals while hunger fell from 27 to zero. The planner saw the intent as in progress and was never told no path existed; it reaffirmed the target each plan. The correct test is progress, not separation: 12 seconds of walking without closing the distance by 0.3 means no path. Abandon, mark the target and send refusal to the planner, which chooses another. This also applies to `goto`.
 
-**A dieta do personagem esta em `FOODGROUP.OMNI`, nao na sua cabeca.**
-`constants.lua:2047` lista os seis tipos que um jogador come: MEAT, VEGGIE,
-INSECT, SEEDS, GENERIC, GOODIES. A lista que eu havia escrito a mao tinha
-onze, e os extras nao eram inofensivos: com ELEMENTAL dentro, o snapshot
-passou a chamar **flint de comida** (`prefabs/flint.lua:43`, foodtype
-ELEMENTAL, hungervalue 1 -- isso e comida de Rock Lobster). Um bot com fome 7
-ia mastigar pedra. O WX-78 ganha GEARS por cima, de
-`eater:SetCanEatGears()` (`prefabs/wx78.lua:755`).
+**The character's diet is in `FOODGROUP.OMNI`, not in your head.** `constants.lua:2047` lists six player food types: MEAT, VEGGIE, INSECT, SEEDS, GENERIC, GOODIES. The author's hand-written list had eleven, and the extras were not harmless. Including ELEMENTAL made the snapshot call **flint food** (`prefabs/flint.lua:43`, foodtype ELEMENTAL, hungervalue 1 — Rock Lobster food). A bot at seven hunger would chew stone. WX-78 additionally receives GEARS through `eater:SetCanEatGears()` (`prefabs/wx78.lua:755`).
 
-**`edible` no inventario nao basta: comida no CHAO tambem precisa de marca.**
-Por muito tempo so os itens da mochila vinham marcados, e o planner nao tinha
-como saber que o milho assado a 22 unidades era comida. Com a mochila cheia de
-podre (que nao alimenta) e 10 milhos por perto, nenhum plano foi busca-los. O
-grupo em `nearby` agora traz `comida: true`, pelo mesmo critario do
-inventario. E o plano B parou de decidir por uma lista de palavras no nome do
-prefab ("berry", "carrot"...), que deixava `corn_cooked` e `fishmeat` de fora.
+**Inventory `edible` is not enough: food on the GROUND must be marked too.** For a long time only backpack items were marked, and the planner had no way to know that roasted corn 22 units away was food. With a backpack full of rot (which does not feed it) and ten corn nearby, no plan went to get them. The `nearby` group now includes `comida: true` using the same criterion as inventory. Plan B stopped selecting by words in prefab names ("berry", "carrot"...), which excluded `corn_cooked` and `fishmeat`.
 
-**Tolerancia de perseguicao tem que ser proporcional.** Com margem fixa de 3
-unidades, um alvo a 23 era abandonado so por o pathing desviar de uma arvore:
-"sapling esta se afastando (22.9 -> 26.2)". Sapling nao anda.
+**Chase tolerance must be proportional.** With a fixed margin of three units, a target 23 units away was abandoned simply because pathfinding detoured around a tree: "sapling is moving away (22.9 -> 26.2)". Saplings do not walk.
 
-**Chave invalida em `worldgenoverride.lua` e ignorada sem erro.** O jogo faz
-sanity-check no boot, reclama no log e sobe com o default. Duas das minhas
-passaram batido: `lunar_mutations` (nao existe) e
-`dropeverythingondespawn = "none"` (validos: `default`, `always`). Depois de
-editar: `grep "WARNING! Found" .../Master/server_log.txt`
+**An invalid key in `worldgenoverride.lua` is ignored without an error.** The game sanity-checks at boot, complains in the log and starts with defaults. Two of the author's slipped by: `lunar_mutations` (nonexistent) and `dropeverythingondespawn = "none"` (valid: `default`, `always`). After editing: `grep "WARNING! Found" .../Master/server_log.txt`.
 
-**O console do servidor executa linha por linha.** Um `local` declarado na
-primeira linha nao existe na segunda.
+**The server console executes line by line.** A `local` declared on the first line does not exist on the second.
 
-**`world_size = "small"` falha na geracao.** O mundo de 50 nao cabe todas as
-tarefas: 3 tentativas perdidas antes de pegar. Use `medium`.
+**`world_size = "small"` fails generation.** The size-50 world cannot fit all tasks; three attempts failed before one worked. Use `medium`.
 
-## Arquivos
+## Files
 
 ```
-README.md                     este arquivo
-install_mod.sh                copia o mod pra pasta de mods do DST
-run_bot_headless.sh           cliente sem janela (login | run | ver)
-find_dst.sh                   acha a instalacao do jogo (find_dst())
-test_server.sh                laboratorio: start/stop/status/log/cmd/cenario/
+README.md                     this file (English)
+README.pt-BR.md               original Portuguese README
+install_mod.sh                copies the mod to DST's mods directory
+run_bot_headless.sh           windowless client (login | run | ver)
+find_dst.sh                   finds game installation (find_dst())
+test_server.sh                laboratory: start/stop/status/log/cmd/cenario/
                               spawn/give/fome/vida/sanidade/temp/estacao/
                               diaseguinte/curar/onde/fogueira/guardiao
-watch.py                      acompanha o bot em tempo real
+watch.py                      monitors the bot in real time
                               (--eventos --tag --grep --uma-vez)
 
-bridge/server.py              planner HTTP + memoria, caderno, sentidos, fila, plano B
-bridge/dados_jogo.py          enciclopedia do jogo (Scrapbook) e descricoes
-bridge/scrapbook2json.lua     converte o Scrapbook em JSON (roda no `lua`)
-bridge/livro.py               livro de receitas, o que falta, de onde cada coisa vem
-bridge/juizo.py               estacoes, lutas, avisos, desgaste e validade
-bridge/memoria.json           memoria em disco (gerado; sobrevive a restart)
-bridge/diario.md              diario legivel do bot (gerado)
-bridge/dados_jogo.json        cache do Scrapbook (gerado por versao do jogo)
-bridge/receitas.json          cache do catalogo de receitas (gerado)
-bridge/gasto_pago.json        gasto acumulado da reserva paga (gerado)
-bridge/run_openrouter.sh      sobe o bridge num modelo free do OpenRouter
-bridge/list_free_models.py    lista os modelos :free disponiveis
+bridge/server.py              HTTP planner + memory, notebook, senses, queue, plan B
+bridge/dados_jogo.py          game encyclopedia (Scrapbook) and descriptions
+bridge/scrapbook2json.lua     converts Scrapbook to JSON (runs in Lua)
+bridge/livro.py               recipe book, missing items, sources of each item
+bridge/juizo.py               seasons, fights, warnings, wear and spoilage
+bridge/memoria.json           disk memory (generated; survives restart)
+bridge/diario.md              readable bot journal (generated)
+bridge/dados_jogo.json        Scrapbook cache (generated per game version)
+bridge/receitas.json          recipe catalog cache (generated)
+bridge/gasto_pago.json        accumulated paid-reserve spending (generated)
+bridge/run_openrouter.sh      starts the bridge using an OpenRouter free model
+bridge/list_free_models.py    lists available :free models
 
-mod/ai_survivor/modmain.lua   loop de 0,5 s, log unico (AISURVIVOR.log),
-                              hook_falhas e ganchos de tela
-mod/ai_survivor/config.lua    bridge_url, intervalos, chat_trigger, raio de
-                              visao, leader_name, personagem, flags de dev
+mod/ai_survivor/modmain.lua   0.5 s loop, single log (AISURVIVOR.log),
+                              hook_falhas and screen hooks
+mod/ai_survivor/config.lua    bridge_url, intervals, chat_trigger, vision radius,
+                              leader_name, character, development flags
 
-scripts/ai/knowledge.lua      catalogo de receitas, estado do craft, panela
-scripts/ai/perception.lua     snapshot: vitais, umidade, inventario (edible,
-                              fuel, cura, desgaste, frescor), equipado, nearby
-                              (ready, comida, fogo, sem_caminho), relogio,
-                              bau aberto, avisos, ultima_falha, falas
-scripts/ai/bridge.lua         POST /plan + GET /intent (duas fases)
-scripts/ai/executor.lua       intent -> acao, unstick, build (ate a estacao),
+scripts/ai/knowledge.lua      recipe catalog, crafting state, crock pot
+scripts/ai/perception.lua     snapshot: vitals, wetness, inventory (edible,
+                              fuel, healing, wear, freshness), equipment, nearby
+                              (ready, comida, fogo, sem_caminho), clock,
+                              open chest, warnings, ultima_falha, falas
+scripts/ai/bridge.lua         POST /plan + GET /intent (two phases)
+scripts/ai/executor.lua       intent -> action, unstick, build (to station),
                               use_item, use_item_on, fuel, cook, cookpot, dry,
-                              plant, drop/store/take, alvo sem caminho
-scripts/ai/reflex.lua         comer, fugir, temperatura, avisar da noite
-scripts/ai/devreload.lua      hot-reload dos modulos de IA
-scripts/ai/telemetry.lua      empurra estado e eventos 1x/s pro bridge
-scripts/ai/autoconnect.lua    conecta no servidor e escolhe personagem sozinho
+                              plant, drop/store/take, unreachable target
+scripts/ai/reflex.lua         eating, fleeing, temperature, night warnings
+scripts/ai/devreload.lua      hot reload of AI modules
+scripts/ai/telemetry.lua      pushes state and events to bridge 1x/s
+scripts/ai/autoconnect.lua    connects to the server and selects character
 ```
 
-Rotas do bridge: `POST /plan`, `GET /intent`, `GET /health`, `GET /last`,
+Bridge routes: `POST /plan`, `GET /intent`, `GET /health`, `GET /last`,
 `GET /state`, `GET /events?n=&tag=&grep=`, `GET /memoria`, `GET /diario`,
 `GET /sentidos`, `GET|POST /receitas`, `GET /dev`, `GET /connect`,
 `POST /telemetry`, `POST /forcar`.
